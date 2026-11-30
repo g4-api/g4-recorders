@@ -2,6 +2,22 @@
 
 All notable user-visible changes to the G4 recorders are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- The UIA recorder draws a click-through frame around the element it targets while a client records. The target is
+  the element under the pointer, the focused element, or whichever changed last (`Hover`, `Focused`, `Both`).
+- The UIA recorder offers a `+ Assert` chip after the pointer rests on an element. The chip opens a builder that
+  records an assertion, broadcast as an `Assertion` event with `condition`, `operator`, `expected`, `attribute` and
+  `actual`. Password fields get no prefill and no `actual` value. See
+  [Recorded assertions](events/assertions.md).
+- `assertions.json` holds the assertion vocabulary and the overlay defaults. It ships with the conditions that pass a
+  replay against the UIA driver: `ElementText`, `ElementTextLength`, `ElementAttribute`, `ElementExists` and
+  `ElementCount`, with all eight operators.
+- A client can override the target, the frame switch, the assertion switch and the wait through the
+  `SetRecorderOptions` hub method or `GET`/`PUT recorder/options`. `GET recorder/assertions` returns the vocabulary.
+
 ## 2026.11.26.18
 
 ### Added

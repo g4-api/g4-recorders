@@ -8,6 +8,7 @@ These pages explain how to install and operate the G4 recorders (UIA, Chromium, 
 | --- | --- | --- | --- | --- |
 | 1 | [Install and Operate the Recorders](install-and-operate/README.md) | Getting recorders running | Release assets, UIA, Chromium, SAP and Android setup, ports, CORS, log levels, verification | available |
 | 2 | [events/contract.md](events/contract.md) | Reading recorder events | Every model field and event name | available |
+| 2a | [events/assertions.md](events/assertions.md) | Recording assertions | The UIA target frame, the assertion builder, `assertions.json` and the assertion event | available |
 | 3 | [events/chromium-events.md](events/chromium-events.md) | Working with the browser recorder | The Chromium extension event catalog | available |
 | 4 | [events/sap-message.md](events/sap-message.md) | Working with the SAP recorder | The SAP message shape | available |
 | 4a | [events/android-events.md](events/android-events.md) | Working with the Android recorder | The Android recorder event catalog, locators and view context | available |

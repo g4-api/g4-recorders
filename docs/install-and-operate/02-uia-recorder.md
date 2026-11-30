@@ -11,6 +11,7 @@ In this module, you will:
 - Start the UIA recorder as administrator
 - Learn why it records only while a client is connected
 - Choose which attributes build a locator
+- Set up the target frame and the assertion chip
 
 ---
 
@@ -74,12 +75,33 @@ If the section is missing, the recorder still works. It falls back to a built-in
 
 ---
 
+## Step 4: Set up the frame and the assertion chip
+
+While a client records, the recorder frames the element it targets. When the pointer rests on an element, a
+`+ Assert` chip appears above it and opens a builder that records an assertion step. Both are set in
+`assertions.json`, next to `appsettings.json`.
+
+1. Open `assertions.json` in a text editor.
+2. Set `G4:Frame:Enabled` and `G4:Assertions:Enabled` to turn the frame and the chip on or off.
+3. Set `G4:Assertions:WaitMilliseconds` to change how long the pointer rests before the chip appears.
+4. Set `G4:Frame:ExcludeFromCapture` to `false` when the frame and the chip must show in a screen recording.
+5. Save the file. The recorder reloads it without a restart.
+
+A connected client can override the target, the two switches and the wait for its session. The conditions and the
+operators the builder offers, and every other setting, are described in [Recorded assertions](../events/assertions.md).
+
+> **💡 Tip:** A missing or broken `assertions.json` turns the chip off and keeps the frame. The console shows a
+> warning that names the problem.
+
+---
+
 ## ✔ Check your work
 
 - [ ] You started `G4.Recorders.Uia.exe` and accepted the administrator prompt
 - [ ] The console shows the G4 logo
 - [ ] You know that events are captured only while a client is connected
 - [ ] You know where `IdentityAttributes` lives
+- [ ] You know where `assertions.json` lives and what its switches do
 
 ---
 
