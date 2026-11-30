@@ -11,7 +11,7 @@ In this module, you will:
 - Start the UIA recorder as administrator
 - Learn why it records only while a client is connected
 - Choose which attributes build a locator
-- Set up the target frame and the assertion chip
+- Set up the target frame and the assert and wait chip
 
 ---
 
@@ -75,22 +75,26 @@ If the section is missing, the recorder still works. It falls back to a built-in
 
 ---
 
-## Step 4: Set up the frame and the assertion chip
+## Step 4: Set up the frame and the assert and wait chip
 
-While a client records, the recorder frames the element it targets. When the pointer rests on an element, a
-`+ Assert` chip appears above it and opens a builder that records an assertion step. Both are set in
-`assertions.json`, next to `appsettings.json`.
+While a client records, the recorder frames the element it targets. When the pointer rests on an element, a chip
+with a `+ Assert` part and a `+ Wait` part appears above it. Each part opens a builder: `+ Assert` records an
+assertion step, and `+ Wait` records a wait step with a timeout. All of this is set in `assertions.json`, next to
+`appsettings.json`.
 
 1. Open `assertions.json` in a text editor.
-2. Set `G4:Frame:Enabled` and `G4:Assertions:Enabled` to turn the frame and the chip on or off.
+2. Set `G4:Frame:Enabled`, `G4:Assertions:Enabled` and `G4:Waits:Enabled` to turn the frame and each chip part on or
+   off.
 3. Set `G4:Assertions:WaitMilliseconds` to change how long the pointer rests before the chip appears.
-4. Set `G4:Frame:ExcludeFromCapture` to `false` when the frame and the chip must show in a screen recording.
-5. Save the file. The recorder reloads it without a restart.
+4. Set `G4:Waits:TimeoutMilliseconds` to change the timeout the wait builder suggests. It has no upper limit.
+5. Set `G4:Frame:ExcludeFromCapture` to `false` when the frame and the chip must show in a screen recording.
+6. Save the file. The recorder reloads it without a restart.
 
-A connected client can override the target, the two switches and the wait for its session. The conditions and the
-operators the builder offers, and every other setting, are described in [Recorded assertions](../events/assertions.md).
+A connected client can override the target, the three switches, the chip delay and the wait timeout for its
+session. The conditions and the operators the builder offers, and every other setting, are described in
+[Recorded assertions and waits](../events/assertions.md).
 
-> **💡 Tip:** A missing or broken `assertions.json` turns the chip off and keeps the frame. The console shows a
+> **💡 Tip:** A missing or broken `assertions.json` turns both chip parts off and keeps the frame. The console shows a
 > warning that names the problem.
 
 ---
