@@ -4,6 +4,7 @@ using System;
 using System.Threading.Tasks;
 
 using G4.Recorders.Common.Domain.Models;
+using G4.Recorders.Uia.Domain.Overlays;
 
 namespace G4.Recorders.Uia.Domain.Hubs
 {
@@ -14,7 +15,8 @@ namespace G4.Recorders.Uia.Domain.Hubs
     /// </summary>
     public class UiaRecorderHub(
         IUiaRecorderRepository repository,
-        IUiaCursorPositionProvider cursorPositionProvider) : Hub
+        IUiaCursorPositionProvider cursorPositionProvider,
+        RecorderOverlaySettingsProvider overlaySettingsProvider) : Hub
     {
         // Longest time a flush waits for the capture worker before reporting an incomplete drain.
         private static readonly TimeSpan FlushTimeout = TimeSpan.FromSeconds(3);
@@ -31,6 +33,9 @@ namespace G4.Recorders.Uia.Domain.Hubs
         // Provider used to sample the physical cursor for current-position hub requests.
         private readonly IUiaCursorPositionProvider _cursorPositionProvider = cursorPositionProvider;
 
+        // Owns the overlay settings; a client overrides them at runtime and the last disconnect drops the override.
+        private readonly RecorderOverlaySettingsProvider _overlaySettingsProvider = overlaySettingsProvider;
+
         /// <inheritdoc />
         public override async Task OnConnectedAsync()
         {
@@ -45,9 +50,33 @@ namespace G4.Recorders.Uia.Domain.Hubs
         public override async Task OnDisconnectedAsync(Exception exception)
         {
             // Remove the client before completing teardown so hover work stops with the final consumer.
-            _connectionState.RemoveConnection();
+            var remainingConnections = _connectionState.RemoveConnection();
+
+            // Drop the runtime overlay options with the last client, so the next session starts from the file.
+            if (remainingConnections == 0)
+            {
+                _overlaySettingsProvider.ResetOptions();
+            }
 
             await base.OnDisconnectedAsync(exception).ConfigureAwait(false);
+        }
+
+        // Overrides the overlay options for every connected client: the target, the frame switch, the assertion switch,
+        // the chip delay, the wait switch and the suggested wait timeout. A missing field keeps the recorder file value.
+        // Returns the options in effect; an unknown target or a wait timeout of zero or less fails the call and changes
+        // nothing.
+        [HubMethodName(name: nameof(SetRecorderOptions))]
+        public RecorderOptionsModel SetRecorderOptions(RecorderOptionsModel options)
+        {
+            try
+            {
+                return _overlaySettingsProvider.SetOptions(options);
+            }
+            catch (ArgumentException exception)
+            {
+                // Report the rejected value to the caller; detailed errors are not required to read it.
+                throw new HubException(exception.Message);
+            }
         }
 
         // Waits until every input event captured before this call has been broadcast, so a client that is

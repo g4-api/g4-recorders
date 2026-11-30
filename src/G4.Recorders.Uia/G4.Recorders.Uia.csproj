@@ -31,4 +31,9 @@
 		<ProjectReference Include="..\G4.Recorders.Uia.Domain\G4.Recorders.Uia.Domain.csproj" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<!-- The assertion vocabulary and overlay defaults ship next to appsettings.json and are read at runtime. -->
+		<Content Update="assertions.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+	</ItemGroup>
+
 </Project>

@@ -2,6 +2,29 @@
 
 All notable user-visible changes to the G4 recorders are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- The UIA recorder draws a click-through frame around the element it targets while a client records. The target is
+  the element under the pointer, the focused element, or whichever changed last (`Hover`, `Focused`, `Both`).
+- The UIA recorder offers a `+ Assert` chip after the pointer rests on an element. The chip opens a builder that
+  records an assertion, broadcast as an `Assertion` event with `condition`, `operator`, `expected`, `attribute` and
+  `actual`. Password fields get no prefill and no `actual` value. See
+  [Recorded assertions](events/assertions.md).
+- `assertions.json` holds the assertion vocabulary and the overlay defaults. It ships with the conditions that pass a
+  replay against the UIA driver: `ElementText`, `ElementTextLength`, `ElementAttribute`, `ElementExists`,
+  `ElementNotExists` and `ElementCount`, with all eight operators.
+- A client can override the target, the frame switch, the assertion switch and the wait through the
+  `SetRecorderOptions` hub method or `GET`/`PUT recorder/options`. `GET recorder/assertions` returns the vocabulary.
+- The chip has a second part, `+ Wait`, which opens the same builder in wait mode with a `Timeout (ms)` row. A wait
+  is broadcast as a `Wait` event, named `WaitFlow` by default, with the assertion fields and `timeoutMilliseconds`.
+  The timeout has no upper limit. See [Recorded assertions and waits](events/assertions.md).
+- `assertions.json` has a `Waits` section (`Enabled`, `EventName`, `TimeoutMilliseconds`, default 10000) and the
+  `ElementNotExists` condition, labeled `Not exists`, which a replay confirmed for `Assert` and `WaitFlow`. The runtime
+  options take `waits.enabled` and `waits.timeoutMilliseconds`, a timeout of zero or less is rejected, and
+  `GET recorder/waits` returns the wait settings.
+
 ## 2026.11.26.18
 
 ### Added

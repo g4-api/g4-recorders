@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.OpenApi;
 
@@ -22,6 +23,7 @@ using System.Text.Json.Serialization;
 using G4.Recorders.Uia.Domain;
 using G4.Recorders.Uia.Domain.Hubs;
 using G4.Recorders.Uia.Domain.Middlewares;
+using G4.Recorders.Uia.Domain.Overlays;
 
 // Attempt to resolve a command from the provided arguments.
 var command = CommandBase.FindCommand(args);
@@ -41,6 +43,21 @@ ControllerUtilities.WriteUiaAsciiLogo(version: "0000.00.00.0000");
 
 // Create a new instance of the WebApplicationBuilder with the provided command-line arguments.
 var builder = WebApplication.CreateBuilder(args);
+
+// Load the overlay and assertion vocabulary from its own file in the same configuration tree. The file is optional
+// and reloads on change; a missing or broken file turns assertions off with a logged warning instead of stopping the
+// recorder, so load failures are ignored here and reported by the overlay settings provider. The file goes right after
+// the appsettings files, so environment variables and command-line arguments still override it.
+var assertionsSource = new JsonConfigurationSource
+{
+    FileProvider = builder.Environment.ContentRootFileProvider,
+    OnLoadException = context => context.Ignore = true,
+    Optional = true,
+    Path = "assertions.json",
+    ReloadOnChange = true
+};
+var lastJsonIndex = builder.Configuration.Sources.ToList().FindLastIndex(source => source is JsonConfigurationSource);
+builder.Configuration.Sources.Insert(index: lastJsonIndex + 1, item: assertionsSource);
 
 #region *** Url & Kestrel ***
 // Configure the URLs that the Kestrel web server should listen on.
@@ -215,6 +232,11 @@ builder.Services.AddTransient<IUiaRecorderRepository>(provider => new UiaRecorde
 
 builder.Services.AddTransient<IRecorderMcpRepository, RecorderMcpRepository>();
 builder.Services.AddSingleton<IUiaCursorPositionProvider, UiaCursorPositionProvider>();
+
+// Share one overlay settings owner and one overlay per process: the capture service feeds the overlay, and the
+// overlay windows live on their own UI thread for the process lifetime.
+builder.Services.AddSingleton<RecorderOverlaySettingsProvider>();
+builder.Services.AddSingleton<IRecorderOverlay, RecorderOverlayHost>();
 #endregion
 
 #region *** Configuration ***

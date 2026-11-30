@@ -80,6 +80,13 @@ Arguments and locators (`NewMouseRule`):
 
 Wheel events are not mapped to scroll actions. By the filter and button rules above, `Wheel Up` passes the release test and becomes a `None` placeholder, and the other wheel events are dropped. This is read from the code and was not run.
 
+An event of type `Assertion` or `Wait` becomes one rule named after the event, in every mode (`NewStepRule`). An
+event without a name gets `Assert` for an assertion and `WaitFlow` for a wait. The argument is
+`{{$ --Condition:<condition> --Operator:<operator> --Expected:<expected>}}`, leaving out the parts the event does not
+carry, and a wait adds `--Timeout:<timeoutMilliseconds>` last when its timeout is a positive number. The rule gets the
+chain locator, `coordinate` mode included, and `onAttribute` when the event carries `attribute`. A step between typed
+characters ends the text run, so it keeps its place. See [Recorded assertions and waits](assertions.md).
+
 ## Chromium events to plugins
 
 Chromium events arrive with plugin names already in `event`. The builder keeps the name as the plugin and shapes the argument (`NewChromiumRule`).

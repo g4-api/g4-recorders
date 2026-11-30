@@ -77,6 +77,8 @@ The model also holds an `Element` member, but it is marked `JsonIgnore` and is n
 | `Form` | Chromium, SAP | Form submits, SAP property assignments. |
 | `Navigation` | Chromium, Android | Address-bar navigation, reload, back and forward; the Android Back key. |
 | `Context` | Chromium, Android | Frame and window switches, Android activity switches. |
+| `Assertion` | UIA | An assertion the user added with the recorder's builder. See [Recorded assertions and waits](assertions.md). |
+| `Wait` | UIA | A wait the user added with the recorder's builder in wait mode. See [Recorded assertions and waits](assertions.md). |
 
 ## Event names
 
@@ -87,6 +89,8 @@ The model also holds an `Element` member, but it is marked `JsonIgnore` and is n
 | Keyboard | `Key Down`, `Key Up` | `scanCode`, `virtualKey`, `key`, `modifiers`, `targetSource` | `UiaEventCaptureService.cs:854-863` |
 | Mouse button | `Left Down`, `Left Up`, `Right Down`, `Right Up`, `Middle Down`, `Middle Up` | `x`, `y` | `UiaEventCaptureService.cs:1244-1253` |
 | Mouse wheel | `Wheel Up`, `Wheel Down`, `Wheel Left`, `Wheel Right` | `notches`, `x`, `y` | `UiaEventCaptureService.cs:928-967` |
+| Assertion | `Assert`, or the configured `EventName` | `condition`, `operator`, `expected`, `attribute`, `actual` | `RecorderOverlayHost.cs`, [Recorded assertions and waits](assertions.md) |
+| Wait | `WaitFlow`, or the configured `Waits:EventName` | the assertion fields and `timeoutMilliseconds` | `RecorderOverlayHost.cs`, [Recorded assertions and waits](assertions.md) |
 
 `modifiers` is a list of `Ctrl`, `Alt` and `Shift` (`KeyboardModifierState.cs:19,24,29`).
 
@@ -163,6 +167,7 @@ A UIA keyboard event as a client receives it.
 
 ## Next
 
+- [Recorded assertions and waits](assertions.md)
 - [Chromium events](chromium-events.md)
 - [SAP messages](sap-message.md)
 - [Android events](android-events.md)
