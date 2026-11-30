@@ -37,6 +37,17 @@ namespace G4.Recorders.Uia.Domain.UnitTests.Overlays
             "                { \"Value\": \"ElementExists\", \"RequiresExpected\": false, \"Operators\": [] },\n" +
             "                { \"Value\": \"ElementAttribute\", \"RequiresAttribute\": true }\n" +
             "            ]\n" +
+            "        },\n" +
+            "        \"Waits\": { \"Enabled\": false, \"EventName\": \"Hold\", \"TimeoutMilliseconds\": 900000 }\n" +
+            "    }\n" +
+            "}";
+
+        // Provides an assertions file with one condition and no Waits section, so every wait value is a default.
+        private const string NoWaitsJson =
+            "{\n" +
+            "    \"G4\": {\n" +
+            "        \"Assertions\": {\n" +
+            "            \"Conditions\": [ { \"Value\": \"ElementExists\", \"RequiresExpected\": false } ]\n" +
             "        }\n" +
             "    }\n" +
             "}";
@@ -51,6 +62,7 @@ namespace G4.Recorders.Uia.Domain.UnitTests.Overlays
             "ElementTextLength",
             "ElementAttribute",
             "ElementExists",
+            "ElementNotExists",
             "ElementCount"
         ];
 
@@ -77,6 +89,56 @@ namespace G4.Recorders.Uia.Domain.UnitTests.Overlays
             // Assert: a missing label shows the wire value.
             Assert.HasCount(2, settings.Assertions.Operators);
             Assert.AreEqual("Match", settings.Assertions.Operators[1].Label);
+
+            // Assert: the wait values are kept, including a timeout of 15 minutes, which has no upper limit.
+            Assert.IsFalse(settings.Waits.Enabled);
+            Assert.AreEqual("Hold", settings.Waits.EventName);
+            Assert.AreEqual(900000, settings.Waits.TimeoutMilliseconds);
+        }
+
+        [TestMethod(DisplayName = "Verify that a file without a Waits section offers waits with the default event " +
+            "name and timeout")]
+        public void SettingsReadWaitDefaultsTest()
+        {
+            // Arrange: a file with one condition and no Waits section.
+            var configuration = NewConfiguration(NoWaitsJson);
+
+            // Act: read the overlay settings.
+            var (settings, warnings) = RecorderOverlaySettingsReader.Read(configuration);
+
+            // Assert: waits are on with the WaitFlow event and the 10 second timeout, and nothing is reported.
+            Assert.IsEmpty(warnings);
+            Assert.IsTrue(settings.Waits.Enabled);
+            Assert.AreEqual("WaitFlow", settings.Waits.EventName);
+            Assert.AreEqual(10000, settings.Waits.TimeoutMilliseconds);
+        }
+
+        [TestMethod(DisplayName = "Verify that a wait timeout that is not a positive whole number falls back to the " +
+            "default with one warning")]
+        #region *** Data Set ***
+        [DataRow("0")]
+        [DataRow("-5")]
+        [DataRow("\"soon\"")]
+        #endregion
+        public void SettingsReadWaitTimeoutRepairTest(string timeout)
+        {
+            // Arrange: a file with one condition and an unusable wait timeout.
+            var json =
+                "{\n" +
+                "    \"G4\": {\n" +
+                "        \"Assertions\": { \"Conditions\": [ { \"Value\": \"ElementText\" } ] },\n" +
+                "        \"Waits\": { \"TimeoutMilliseconds\": " + timeout + " }\n" +
+                "    }\n" +
+                "}";
+            var configuration = NewConfiguration(json);
+
+            // Act: read the overlay settings.
+            var (settings, warnings) = RecorderOverlaySettingsReader.Read(configuration);
+
+            // Assert: the default timeout is used, waits stay on, and the repair is reported once.
+            Assert.AreEqual(10000, settings.Waits.TimeoutMilliseconds);
+            Assert.IsTrue(settings.Waits.Enabled);
+            Assert.HasCount(1, warnings);
         }
 
         [TestMethod(DisplayName = "Verify that a missing operator list means every operator and an empty list " +
@@ -115,8 +177,8 @@ namespace G4.Recorders.Uia.Domain.UnitTests.Overlays
             Assert.AreEqual("ElementTextLength", conditions[1].Label);
         }
 
-        [TestMethod(DisplayName = "Verify that a missing assertions file turns assertions off with one warning and " +
-            "keeps the frame defaults")]
+        [TestMethod(DisplayName = "Verify that a missing assertions file turns assertions and waits off with one " +
+            "warning and keeps the frame defaults")]
         public void SettingsReadMissingFileTest()
         {
             // Arrange: an empty configuration, as when assertions.json is missing or failed to load.
@@ -125,8 +187,9 @@ namespace G4.Recorders.Uia.Domain.UnitTests.Overlays
             // Act: read the overlay settings.
             var (settings, warnings) = RecorderOverlaySettingsReader.Read(configuration);
 
-            // Assert: assertions are off, the reason is reported, and the frame keeps working.
+            // Assert: assertions and waits are off, the reason is reported once, and the frame keeps working.
             Assert.IsFalse(settings.Assertions.Enabled);
+            Assert.IsFalse(settings.Waits.Enabled);
             Assert.HasCount(1, warnings);
             Assert.IsTrue(settings.Frame.Enabled);
             Assert.AreEqual(RecorderTargetModes.Hover, settings.Target);
@@ -185,6 +248,11 @@ namespace G4.Recorders.Uia.Domain.UnitTests.Overlays
             Assert.IsTrue(settings.Assertions.Enabled);
             Assert.AreEqual(1500, settings.Assertions.WaitMilliseconds);
             Assert.AreSequenceEqual(ShippedConditions, settings.Assertions.Conditions.Select(condition => condition.Value));
+
+            // Assert: waits are offered with the WaitFlow event and the approved 10 second timeout.
+            Assert.IsTrue(settings.Waits.Enabled);
+            Assert.AreEqual("WaitFlow", settings.Waits.EventName);
+            Assert.AreEqual(10000, settings.Waits.TimeoutMilliseconds);
         }
 
         [TestMethod(DisplayName = "Verify that a runtime override replaces the file values it names and keeps the rest")]
@@ -224,6 +292,47 @@ namespace G4.Recorders.Uia.Domain.UnitTests.Overlays
             Assert.IsFalse(provider.GetOptions().Frame.Enabled);
         }
 
+        [TestMethod(DisplayName = "Verify that a wait override sets the switch and a timeout without an upper limit, " +
+            "and keeps the event name")]
+        public void ProviderSetWaitOptionsTest()
+        {
+            // Arrange: a provider over a file without a Waits section, and an override of 20 minutes.
+            var provider = NewProvider(NoWaitsJson);
+            var options = new RecorderOptionsModel
+            {
+                Waits = new RecorderWaitOptionsModel { Enabled = false, TimeoutMilliseconds = 1200000 }
+            };
+
+            // Act: override the wait values only.
+            var effective = provider.SetOptions(options);
+
+            // Assert: both values change as sent, and the event name stays the file value.
+            Assert.IsFalse(effective.Waits.Enabled);
+            Assert.AreEqual(1200000, effective.Waits.TimeoutMilliseconds);
+            Assert.AreEqual("WaitFlow", provider.Current.Waits.EventName);
+        }
+
+        [TestMethod(DisplayName = "Verify that a wait timeout of zero or less is rejected and changes nothing")]
+        #region *** Data Set ***
+        [DataRow(0)]
+        [DataRow(-1)]
+        #endregion
+        public void ProviderRejectWaitTimeoutTest(int timeout)
+        {
+            // Arrange: a provider over the complete file, whose wait timeout is 900000.
+            var provider = NewProvider(CompleteJson);
+            var options = new RecorderOptionsModel
+            {
+                Target = RecorderTargetModes.Hover,
+                Waits = new RecorderWaitOptionsModel { TimeoutMilliseconds = timeout }
+            };
+
+            // Act and Assert: the override fails as a whole, so neither the timeout nor the target changes.
+            Assert.ThrowsExactly<ArgumentException>(() => provider.SetOptions(options));
+            Assert.AreEqual(900000, provider.Current.Waits.TimeoutMilliseconds);
+            Assert.AreEqual(RecorderTargetModes.Focused, provider.Current.Target);
+        }
+
         [TestMethod(DisplayName = "Verify that an unknown target is rejected and changes nothing")]
         public void ProviderRejectTargetTest()
         {
@@ -236,18 +345,23 @@ namespace G4.Recorders.Uia.Domain.UnitTests.Overlays
             Assert.AreEqual(RecorderTargetModes.Focused, provider.Current.Target);
         }
 
-        [TestMethod(DisplayName = "Verify that turning assertions on cannot offer a builder without conditions")]
+        [TestMethod(DisplayName = "Verify that turning assertions and waits on cannot offer a builder without conditions")]
         public void ProviderEnableWithoutConditionsTest()
         {
             // Arrange: a provider without any assertions file.
             var provider = NewProvider(json: "{}");
-            var options = new RecorderOptionsModel { Assertions = new RecorderAssertionOptionsModel { Enabled = true } };
+            var options = new RecorderOptionsModel
+            {
+                Assertions = new RecorderAssertionOptionsModel { Enabled = true },
+                Waits = new RecorderWaitOptionsModel { Enabled = true }
+            };
 
-            // Act: ask for assertions.
+            // Act: ask for assertions and waits.
             var effective = provider.SetOptions(options);
 
-            // Assert: assertions stay off, because there is nothing to assert.
+            // Assert: both stay off, because there is nothing to assert or wait for.
             Assert.IsFalse(effective.Assertions.Enabled);
+            Assert.IsFalse(effective.Waits.Enabled);
         }
 
         // Walks up from the test output folder to the src folder, which holds the recorder host project.

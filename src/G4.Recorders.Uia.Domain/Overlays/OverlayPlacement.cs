@@ -16,6 +16,38 @@ namespace G4.Recorders.Uia.Domain.Overlays
     {
         #region *** Methods      ***
         /// <summary>
+        /// Finds the chip part under a horizontal position.
+        /// </summary>
+        /// <param name="partWidths">The widths of the chip parts, left to right.</param>
+        /// <param name="x">The horizontal position inside the chip, measured from its left edge.</param>
+        /// <returns>
+        /// The index of the part under the position. A position left of the chip selects the first part and one right of
+        /// it the last, so a click on the outline always lands on a part; -1 when the chip has no part.
+        /// </returns>
+        internal static int FindPartIndex(int[] partWidths, int x)
+        {
+            // Report no part for a chip without parts, because there is nothing to open.
+            if (partWidths == null || partWidths.Length == 0)
+            {
+                return -1;
+            }
+
+            // Walk the parts left to right and return the first one whose right edge lies beyond the position.
+            var right = 0;
+            for (var index = 0; index < partWidths.Length; index++)
+            {
+                right += partWidths[index];
+                if (x < right)
+                {
+                    return index;
+                }
+            }
+
+            // Treat a position on or past the right edge as the last part.
+            return partWidths.Length - 1;
+        }
+
+        /// <summary>
         /// Computes the bounds of a window placed against the frame, above it when there is room and below otherwise.
         /// </summary>
         /// <param name="frame">The outer bounds of the frame.</param>

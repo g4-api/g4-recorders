@@ -263,8 +263,8 @@ namespace G4.Recorders.Uia.Domain.Middlewares
             _keyboardTargetResolver = new KeyboardTargetResolver(repository);
             _mouseTargetResolver = new MouseTargetResolver(repository);
 
-            // Queue every assertion the user adds behind the input already captured, so the step order holds.
-            _overlay.AssertionAdded += AddAssertionEvent;
+            // Queue every assertion and wait the user adds behind the input already captured, so the step order holds.
+            _overlay.StepAdded += AddStepEvent;
 
             // Create a new CancellationTokenSource to control background worker lifetime.
             // This token will be used to cooperatively stop the event listener when the service shuts down.
@@ -535,18 +535,18 @@ namespace G4.Recorders.Uia.Domain.Middlewares
             return CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
         }
 
-        // Queues an assertion the user added in the overlay builder. It travels through the same queue as input, so
-        // it is broadcast after every click and key captured before it, and FlushRecorder counts it. The capture-time
-        // session state is stamped now, so an assertion added just before the client stops is still sent.
-        private void AddAssertionEvent(object sender, RecorderAssertionEventArgs e)
+        // Queues an assertion or a wait the user added in the overlay builder. It travels through the same queue as
+        // input, so it is broadcast after every click and key captured before it, and FlushRecorder counts it. The
+        // capture-time session state is stamped now, so a step added just before the client stops is still sent.
+        private void AddStepEvent(object sender, RecorderStepEventArgs e)
         {
-            // Stamp the session state the assertion belongs to.
+            // Stamp the session state the step belongs to.
             var eventRecord = new EventRecord
             {
-                Assertion = e.Event,
                 CaptureActiveAtCapture = _connectionState.CaptureActive,
-                EventType = EventType.Assertion,
+                EventType = EventType.Step,
                 SessionGenerationAtCapture = _connectionState.SessionGeneration,
+                Step = e.Event,
                 Timestamp = e.Event.Timestamp
             };
 
@@ -556,18 +556,18 @@ namespace G4.Recorders.Uia.Domain.Middlewares
             _signal.Set();
         }
 
-        // Broadcasts a queued assertion event to every connected client, in the same envelope as input events.
-        // An assertion added while no client was connected is dropped, because nobody records it.
-        private void ResolveAssertionEvent(EventRecord eventRecord)
+        // Broadcasts a queued assertion or wait event to every connected client, in the same envelope as input events.
+        // A step added while no client was connected is dropped, because nobody records it.
+        private void ResolveStepEvent(EventRecord eventRecord)
         {
-            // Drop an assertion nobody was recording when it was added.
-            if (!eventRecord.CaptureActiveAtCapture || eventRecord.Assertion == null)
+            // Drop a step nobody was recording when it was added.
+            if (!eventRecord.CaptureActiveAtCapture || eventRecord.Step == null)
             {
                 return;
             }
 
             // Broadcast the complete event in the shared envelope, unchanged, so clients map it themselves.
-            _hub.Clients.All.SendAsync(method: "ReceiveRecordingEvent", arg1: new { Value = eventRecord.Assertion });
+            _hub.Clients.All.SendAsync(method: "ReceiveRecordingEvent", arg1: new { Value = eventRecord.Step });
         }
 
         // Publishes one coalesced pointer observation for background UIA resolution.
@@ -1618,9 +1618,9 @@ namespace G4.Recorders.Uia.Domain.Middlewares
                             {
                                 ResolveKeyboardEvent(eventRecord);
                             }
-                            else if (eventRecord.EventType == EventType.Assertion)
+                            else if (eventRecord.EventType == EventType.Step)
                             {
-                                ResolveAssertionEvent(eventRecord);
+                                ResolveStepEvent(eventRecord);
                             }
                             else
                             {
@@ -1714,7 +1714,7 @@ namespace G4.Recorders.Uia.Domain.Middlewares
         #endregion
 
         #region *** Nested Types ***
-        private enum EventType : byte { Mouse = 1, Keyboard = 2, Assertion = 3 }
+        private enum EventType : byte { Mouse = 1, Keyboard = 2, Step = 3 }
 
         // Bridges UI Automation focus notifications into the worker-owned focus-resolution pipeline.
         // The callback performs no UIA traversal and therefore returns without blocking provider event delivery.
@@ -1881,9 +1881,9 @@ namespace G4.Recorders.Uia.Domain.Middlewares
         private struct EventRecord
         {
             /// <summary>
-            /// The complete assertion event the overlay raised, or null for input events.
+            /// The complete assertion or wait event the overlay raised, or null for input events.
             /// </summary>
-            public UiaEventModel Assertion;
+            public UiaEventModel Step;
 
             /// <summary>
             /// The pre-dispatch mouse target selected by the hook, or null when unavailable.

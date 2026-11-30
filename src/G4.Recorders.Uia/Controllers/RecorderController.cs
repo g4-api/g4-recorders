@@ -47,6 +47,20 @@ namespace G4.Recorders.Uia.Controllers
             return Ok(overlaySettingsProvider.GetOptions());
         }
 
+        [HttpGet("waits")]
+        #region *** OpenApi Documentation ***
+        [SwaggerOperation(Summary = Catalog.GetWaits.Summary, Description = Catalog.GetWaits.Description)]
+        [SwaggerResponse(StatusCodes.Status200OK,
+            description: Catalog.GetWaits.Responses.Ok,
+            type: typeof(RecorderWaitSettingsModel),
+            contentTypes: MediaTypeNames.Application.Json)]
+        #endregion
+        public IActionResult GetWaits()
+        {
+            // Return the wait settings in effect, so a client can map the wait events it records.
+            return Ok(overlaySettingsProvider.Current.Waits);
+        }
+
         [HttpPut("options")]
         #region *** OpenApi Documentation ***
         [SwaggerOperation(Summary = Catalog.SetOptions.Summary, Description = Catalog.SetOptions.Description)]
@@ -71,7 +85,7 @@ namespace G4.Recorders.Uia.Controllers
             }
             catch (ArgumentException exception)
             {
-                // Reject an unknown target without changing anything.
+                // Reject an unknown target or a wait timeout of zero or less without changing anything.
                 return Problem(detail: exception.Message, statusCode: StatusCodes.Status400BadRequest);
             }
         }
@@ -255,12 +269,28 @@ namespace G4.Recorders.Uia.Controllers
             {
                 public const string Summary = "Get the overlay options";
                 public const string Description = "Returns the overlay options in effect: the target, the frame " +
-                    "switch, the assertion switch and the dwell wait, after any runtime override.";
+                    "switch, the assertion switch, the dwell wait, the wait switch and the suggested wait timeout, " +
+                    "after any runtime override.";
 
                 // Response wording, one constant per status.
                 public static class Responses
                 {
                     public const string Ok = "The overlay options in effect.";
+                }
+            }
+
+            // Wording of the route that returns the wait settings.
+            public static class GetWaits
+            {
+                public const string Summary = "Get the wait settings";
+                public const string Description = "Returns the wait settings in effect: whether the wait chip is " +
+                    "offered, the event name a wait is broadcast with, and the timeout in milliseconds the builder " +
+                    "suggests. Waits use the conditions and operators of the assertion vocabulary.";
+
+                // Response wording, one constant per status.
+                public static class Responses
+                {
+                    public const string Ok = "The wait settings in effect.";
                 }
             }
 
@@ -276,13 +306,15 @@ namespace G4.Recorders.Uia.Controllers
                 public static class Parameters
                 {
                     public const string Options = "The overlay options: target (Hover, Focused or Both), " +
-                        "frame.enabled, assertions.enabled and assertions.waitMilliseconds.";
+                        "frame.enabled, assertions.enabled, assertions.waitMilliseconds, waits.enabled and " +
+                        "waits.timeoutMilliseconds (greater than zero, no upper limit).";
                 }
 
                 // Response wording, one constant per status.
                 public static class Responses
                 {
-                    public const string BadRequest = "The target is not Hover, Focused or Both; nothing changed.";
+                    public const string BadRequest = "The target is not Hover, Focused or Both, or the wait timeout " +
+                        "is zero or less; nothing changed.";
                     public const string Ok = "The overlay options in effect after the change.";
                 }
             }

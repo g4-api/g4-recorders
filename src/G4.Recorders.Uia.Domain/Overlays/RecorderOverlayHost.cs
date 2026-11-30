@@ -115,7 +115,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
         private readonly AssertionChipTracker _tracker = new();
 
         /// <inheritdoc />
-        public event EventHandler<RecorderAssertionEventArgs> AssertionAdded;
+        public event EventHandler<RecorderStepEventArgs> StepAdded;
         #endregion
 
         #region *** Constructors ***
@@ -232,8 +232,9 @@ namespace G4.Recorders.Uia.Domain.Overlays
             return bounds.Any(item => item.Contains(point));
         }
 
-        // Raises the assertion for the frozen target with the time the user pressed Add.
-        private void AddBuilderAssertion(object sender, AssertionBuilderEventArgs e)
+        // Raises the assertion or the wait for the frozen target with the time the user pressed Add. The builder mode is
+        // the event type, and each type has its own configured event name.
+        private void AddBuilderStep(object sender, AssertionBuilderEventArgs e)
         {
             // Ignore an answer that arrives after the builder lost its element.
             var target = _frozenTarget;
@@ -242,10 +243,14 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 return;
             }
 
-            // Hand the assertion to the capture service, which queues it behind the input already captured.
-            var eventName = _settingsProvider.Current.Assertions.EventName;
-            var assertionEvent = NewAssertionEvent(target.Chain, eventName, e.Value);
-            AssertionAdded?.Invoke(this, new RecorderAssertionEventArgs(assertionEvent));
+            // Name the event after the mode's settings, so a client maps assertions and waits by its own names.
+            var settings = _settingsProvider.Current;
+            var isWait = e.Mode == OverlayBuilderModes.Wait;
+            var eventName = isWait ? settings.Waits.EventName : settings.Assertions.EventName;
+
+            // Hand the step to the capture service, which queues it behind the input already captured.
+            var stepEvent = NewStepEvent(chain: target.Chain, type: e.Mode, eventName, value: e.Value);
+            StepAdded?.Invoke(this, new RecorderStepEventArgs(stepEvent));
         }
 
         // Closes the builder session: restores focus, unfreezes the frame, and keeps the chip away from the element
@@ -315,7 +320,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
 
                 // Wire the chip and the builder to the overlay flow.
                 _chip.Pressed += OpenBuilder;
-                _builder.Added += AddBuilderAssertion;
+                _builder.Added += AddBuilderStep;
                 _builder.Dismissed += CloseBuilder;
                 _builder.ValueRequested += ReadElementValue;
                 _builder.Move += (_, _) => PublishOwnBounds();
@@ -343,11 +348,11 @@ namespace G4.Recorders.Uia.Domain.Overlays
             }
         }
 
-        // Opens the builder on the chip's target: remembers the focused window, fills the builder, places it outside
-        // the element, and gives it focus.
-        private void OpenBuilder(object sender, EventArgs e)
+        // Opens the builder on the chip's target in the mode of the clicked part: remembers the focused window, fills
+        // the builder, places it outside the element, and gives it focus.
+        private void OpenBuilder(object sender, OverlayChipPressedEventArgs e)
         {
-            // Read the element the chip belongs to; without one there is nothing to assert.
+            // Read the element the chip belongs to; without one there is nothing to assert or wait for.
             var target = _frozenTarget;
             var settings = _settingsProvider.Current;
             if (target == null)
@@ -360,10 +365,16 @@ namespace G4.Recorders.Uia.Domain.Overlays
             HideChip();
             _isBuilderShown = true;
 
-            // Fill the builder for this element; the password flag decides whether any value is ever read.
+            // Fill the builder for this element in the clicked mode; the password flag decides whether any value is
+            // ever read.
             var element = UiaElementPropertyReader.GetTriggerElement(target.Chain);
-            var isPassword = UiaElementPropertyReader.TestPassword(element);
-            _builder.Reset(settings.Assertions, targetText: NewTargetText(target), isPassword);
+            _builder.Reset(new AssertionBuilderForm.ResetOptions
+            {
+                IsPassword = UiaElementPropertyReader.TestPassword(element),
+                Mode = e.Mode,
+                Settings = settings,
+                TargetText = NewTargetText(target)
+            });
             _builder.PerformLayout();
 
             // Place the builder against the frame on the element's monitor, then show it and take focus.
@@ -440,12 +451,24 @@ namespace G4.Recorders.Uia.Domain.Overlays
             _appliedExclusion = isExcluded;
         }
 
-        // Shows the chip against the frame of a target and freezes the frame on it.
+        // Shows the chip against the frame of a target, with one part per enabled mode, and freezes the frame on it.
         private void ShowChip(OverlayTarget target, RecorderOverlaySettingsModel settings)
         {
+            // Offer the assert part and the wait part when each is enabled, in that order.
+            string[] modes = [];
+            if (settings.Assertions.Enabled)
+            {
+                modes = [.. modes, OverlayBuilderModes.Assertion];
+            }
+
+            if (settings.Waits.Enabled)
+            {
+                modes = [.. modes, OverlayBuilderModes.Wait];
+            }
+
             // Size the chip for the element's monitor and place it at the frame corner, above or below.
             var frame = OverlayPlacement.NewFrameBounds(target.Bounds, settings.Frame.Thickness);
-            var size = _chip.GetChipSize(point: frame.Location);
+            var size = _chip.SetModes(point: frame.Location, modes);
             var workArea = Screen.FromRectangle(target.Bounds).WorkingArea;
             _chipBounds = OverlayPlacement.NewAnchoredBounds(frame, size, workArea);
 
@@ -627,10 +650,11 @@ namespace G4.Recorders.Uia.Domain.Overlays
             ShowFrame(target, settings);
             _tracker.Update(target.Key, nowMilliseconds);
 
-            // Offer the chip once the wait elapsed with no input and no button held.
+            // Offer the chip once the wait elapsed with no input and no button held, when it has a part to show.
             var wait = settings.Assertions.WaitMilliseconds;
             var isButtonDown = OverlayNativeMethods.TestMouseButtonDown();
-            var isChipOffered = !_isChipShown && settings.Assertions.Enabled;
+            var isAnyPartEnabled = settings.Assertions.Enabled || settings.Waits.Enabled;
+            var isChipOffered = !_isChipShown && isAnyPartEnabled;
             var isChipDue = isChipOffered && _tracker.TestDue(nowMilliseconds, wait, isButtonDown);
             if (isChipDue)
             {
@@ -638,16 +662,17 @@ namespace G4.Recorders.Uia.Domain.Overlays
             }
         }
 
-        // Creates the assertion event for a chain: the configured name, the time the user pressed Add, and a copy of
-        // the chain without a pointer offset, because an assertion is not a click and must not share the retained
-        // hover chain that click events change.
-        private static UiaEventModel NewAssertionEvent(
+        // Creates the assertion or wait event for a chain: the mode as the type, the configured name, the time the user
+        // pressed Add, and a copy of the chain without a pointer offset, because a step is not a click and must not
+        // share the retained hover chain that click events change.
+        private static UiaEventModel NewStepEvent(
             UiaChainModel chain,
+            string type,
             string eventName,
             RecorderAssertionValueModel value)
         {
             // Copy the chain fields the contract documents, leaving the pointer offset out.
-            var assertionChain = new UiaChainModel
+            var stepChain = new UiaChainModel
             {
                 FallbackLocator = chain.FallbackLocator,
                 Locator = chain.Locator,
@@ -657,12 +682,13 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 Trigger = chain.Trigger
             };
 
+            // Stamp the step with the time the user pressed Add, so it keeps its place among the captured input.
             return new UiaEventModel
             {
-                Chain = assertionChain,
+                Chain = stepChain,
                 Event = eventName,
                 Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                Type = "Assertion",
+                Type = type,
                 Value = value
             };
         }

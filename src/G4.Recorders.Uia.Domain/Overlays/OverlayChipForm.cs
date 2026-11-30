@@ -1,31 +1,31 @@
 using System;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace G4.Recorders.Uia.Domain.Overlays
 {
     /// <summary>
-    /// The small "+ Assert" chip that appears over a targeted element after the pointer rests on it.
+    /// The small chip that appears over a targeted element after the pointer rests on it, with one part per enabled
+    /// builder mode: "+ Assert" and "+ Wait".
     /// </summary>
     /// <remarks>
     /// The chip never takes focus: it is created without activation and refuses activation on click, so the
-    /// application keeps keyboard focus while the chip is shown. A left click raises <see cref="Pressed"/>, which opens
-    /// the assertion builder. The overlay UI thread owns the instance, sizes it for the DPI of the monitor it appears
-    /// on, and positions it in physical pixels.
+    /// application keeps keyboard focus while the chip is shown. A left click raises <see cref="Pressed"/> with the mode
+    /// of the clicked part, which opens the builder in that mode. The overlay UI thread owns the instance, sets its
+    /// parts and size for the DPI of the monitor it appears on through <see cref="SetModes"/>, and positions it in
+    /// physical pixels.
     /// </remarks>
     internal sealed class OverlayChipForm : Form
     {
         #region *** Constants    ***
-        // Holds the chip caption, which names the action the chip starts.
-        private const string Caption = "+ Assert";
-
         // Holds the chip font size in points at 100% scaling.
         private const float FontPoints = 9f;
 
-        // Holds the horizontal padding around the caption in pixels at 100% scaling.
+        // Holds the horizontal padding around each caption in pixels at 100% scaling.
         private const int PaddingX = 8;
 
-        // Holds the vertical padding around the caption in pixels at 100% scaling.
+        // Holds the vertical padding around the captions in pixels at 100% scaling.
         private const int PaddingY = 3;
         #endregion
 
@@ -33,13 +33,19 @@ namespace G4.Recorders.Uia.Domain.Overlays
         // Holds the caption font for the current monitor scale; replaced when the scale changes.
         private Font _font;
 
+        // Holds the modes of the shown parts, left to right, as the overlay set them.
+        private string[] _modes = [];
+
+        // Holds the width of each shown part in physical pixels, in the order of the modes.
+        private int[] _partWidths = [];
+
         // Holds the monitor scale the font and size were computed for.
         private float _scale;
 
         /// <summary>
-        /// Occurs when the user clicks the chip with the left button.
+        /// Occurs when the user clicks a chip part with the left button.
         /// </summary>
-        internal event EventHandler Pressed;
+        internal event EventHandler<OverlayChipPressedEventArgs> Pressed;
         #endregion
 
         #region *** Constructors ***
@@ -81,11 +87,12 @@ namespace G4.Recorders.Uia.Domain.Overlays
 
         #region *** Methods      ***
         /// <summary>
-        /// Computes the chip size for the monitor that shows a point.
+        /// Sets the parts the chip shows and computes its size for the monitor that shows a point.
         /// </summary>
         /// <param name="point">A point on the target monitor, in physical pixels.</param>
-        /// <returns>The chip size in physical pixels.</returns>
-        internal Size GetChipSize(Point point)
+        /// <param name="modes">The modes to offer, left to right, from the <see cref="OverlayBuilderModes"/> values.</param>
+        /// <returns>The chip size in physical pixels: the parts side by side, each sized to its caption.</returns>
+        internal Size SetModes(Point point, string[] modes)
         {
             // Rebuild the font only when the monitor scale changed.
             var scale = OverlayNativeMethods.GetScale(point);
@@ -97,17 +104,22 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 _scale = scale;
             }
 
-            // Measure the caption and add the scaled padding on every side.
-            var text = TextRenderer.MeasureText(text: Caption, font: _font);
-            var width = text.Width + (int)Math.Ceiling(PaddingX * 2 * scale);
-            var height = text.Height + (int)Math.Ceiling(PaddingY * 2 * scale);
-            return new Size(width, height);
+            // Keep the modes and measure each caption with the scaled padding on its sides, so a click maps to a part.
+            _modes = modes ?? [];
+            var padding = (int)Math.Ceiling(PaddingX * 2 * scale);
+            var captions = _modes.Select(GetCaption).ToArray();
+            _partWidths = [.. captions.Select(caption => TextRenderer.MeasureText(text: caption, font: _font).Width + padding)];
+
+            // Size the chip to the parts side by side, as high as one caption with its padding.
+            var textHeight = TextRenderer.MeasureText(text: "+", font: _font).Height;
+            var height = textHeight + (int)Math.Ceiling(PaddingY * 2 * scale);
+            return new Size(width: _partWidths.Sum(), height);
         }
 
         /// <summary>
         /// Shows the chip at the given bounds without activating it.
         /// </summary>
-        /// <param name="bounds">The chip bounds in physical pixels.</param>
+        /// <param name="bounds">The chip bounds in physical pixels, sized by <see cref="SetModes"/>.</param>
         /// <param name="color">The chip background, which matches the frame.</param>
         internal void ShowChip(Rectangle bounds, Color color)
         {
@@ -121,7 +133,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 Show();
             }
 
-            // Place the window in physical pixels without activating it, then repaint the caption.
+            // Place the window in physical pixels without activating it, then repaint the captions.
             OverlayNativeMethods.SetWindowPos(
                 hWnd: Handle,
                 hWndInsertAfter: OverlayNativeMethods.HwndTopmost,
@@ -150,28 +162,48 @@ namespace G4.Recorders.Uia.Domain.Overlays
         {
             // Open the builder on a left click; other buttons do nothing.
             base.OnMouseUp(e);
-            if (e.Button == MouseButtons.Left)
+            if (e.Button != MouseButtons.Left)
             {
-                Pressed?.Invoke(this, EventArgs.Empty);
+                return;
+            }
+
+            // Map the click to the part under it and report that part's mode.
+            var index = OverlayPlacement.FindPartIndex(partWidths: _partWidths, x: e.X);
+            if (index >= 0 && index < _modes.Length)
+            {
+                Pressed?.Invoke(this, new OverlayChipPressedEventArgs(mode: _modes[index]));
             }
         }
 
         /// <inheritdoc />
         protected override void OnPaint(PaintEventArgs e)
         {
-            // Draw the caption centered, with a darker outline that separates the chip from light backgrounds.
+            // Draw each caption centered in its part, left to right.
             base.OnPaint(e);
             var font = _font ?? Font;
             var bounds = ClientRectangle;
-            TextRenderer.DrawText(
-                dc: e.Graphics,
-                text: Caption,
-                font: font,
-                bounds: bounds,
-                foreColor: ForeColor,
-                flags: TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-
             using var pen = new Pen(color: ControlPaint.Dark(BackColor));
+            var left = 0;
+            for (var index = 0; index < _modes.Length && index < _partWidths.Length; index++)
+            {
+                // Paint the caption, then a darker divider before every part but the first, so the parts read apart.
+                var part = new Rectangle(x: left, y: 0, width: _partWidths[index], height: bounds.Height);
+                TextRenderer.DrawText(
+                    dc: e.Graphics,
+                    text: GetCaption(_modes[index]),
+                    font: font,
+                    bounds: part,
+                    foreColor: ForeColor,
+                    flags: TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                if (index > 0)
+                {
+                    e.Graphics.DrawLine(pen, x1: left, y1: 0, x2: left, y2: bounds.Height);
+                }
+
+                left += _partWidths[index];
+            }
+
+            // Outline the whole chip, which separates it from light backgrounds.
             e.Graphics.DrawRectangle(pen, x: 0, y: 0, width: bounds.Width - 1, height: bounds.Height - 1);
         }
 
@@ -192,6 +224,12 @@ namespace G4.Recorders.Uia.Domain.Overlays
             }
 
             base.WndProc(ref m);
+        }
+
+        // Returns the caption of a mode's part, which names the action the part starts.
+        private static string GetCaption(string mode)
+        {
+            return mode == OverlayBuilderModes.Wait ? "+ Wait" : "+ Assert";
         }
         #endregion
     }

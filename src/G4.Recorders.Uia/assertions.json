@@ -88,6 +88,12 @@
 					"Operators": []
 				},
 				{
+					"Value": "ElementNotExists",
+					"Label": "Not exists",
+					"RequiresExpected": false,
+					"Operators": []
+				},
+				{
 					"Value": "ElementCount",
 					"Label": "Count",
 					"Operators": [
@@ -100,6 +106,11 @@
 					]
 				}
 			]
+		},
+		"Waits": {
+			"Enabled": true,
+			"EventName": "WaitFlow",
+			"TimeoutMilliseconds": 10000
 		}
 	}
 }

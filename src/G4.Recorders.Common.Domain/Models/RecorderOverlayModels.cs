@@ -29,8 +29,8 @@ namespace G4.Recorders.Common.Domain.Models
     }
 
     /// <summary>
-    /// The recorder overlay configuration: which element is targeted, how its frame looks, and which assertions the
-    /// assertion builder offers.
+    /// The recorder overlay configuration: which element is targeted, how its frame looks, which assertions the
+    /// builder offers, and whether the builder also records waits.
     /// </summary>
     /// <remarks>
     /// The recorder reads this model from the <c>G4</c> section of its configuration tree, which includes the
@@ -55,6 +55,14 @@ namespace G4.Recorders.Common.Domain.Models
         /// Gets or sets the targeted element, one of the <see cref="RecorderTargetModes"/> values.
         /// </summary>
         public string Target { get; set; } = RecorderTargetModes.Hover;
+
+        /// <summary>
+        /// Gets or sets the wait settings.
+        /// </summary>
+        /// <remarks>
+        /// Waits use the condition and operator vocabulary of <see cref="Assertions"/> and the same chip delay.
+        /// </remarks>
+        public RecorderWaitSettingsModel Waits { get; set; } = new();
         #endregion
     }
 
@@ -196,6 +204,38 @@ namespace G4.Recorders.Common.Domain.Models
     }
 
     /// <summary>
+    /// The wait settings: whether the builder records waits, the event name a wait is broadcast with, and the timeout
+    /// the builder suggests.
+    /// </summary>
+    /// <remarks>
+    /// A wait holds replay until its condition is met or its timeout ends. It uses the assertion vocabulary, so a
+    /// recorder without assertion conditions offers no waits either. The timeout has no upper limit, because some
+    /// applications take many minutes to finish a step.
+    /// </remarks>
+    public class RecorderWaitSettingsModel
+    {
+        #region *** Properties   ***
+        /// <summary>
+        /// Gets or sets a value indicating whether the wait chip is offered.
+        /// </summary>
+        public bool Enabled { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets the event name a wait is broadcast with.
+        /// </summary>
+        public string EventName { get; set; } = "WaitFlow";
+
+        /// <summary>
+        /// Gets or sets the timeout, in milliseconds, the builder suggests for a new wait.
+        /// </summary>
+        /// <remarks>
+        /// The user can change the timeout of each wait in the builder. The value is always greater than zero.
+        /// </remarks>
+        public int TimeoutMilliseconds { get; set; } = 10000;
+        #endregion
+    }
+
+    /// <summary>
     /// The overlay options a connected client may override at runtime, and the options in effect when read back.
     /// </summary>
     /// <remarks>
@@ -221,6 +261,11 @@ namespace G4.Recorders.Common.Domain.Models
         /// file value.
         /// </summary>
         public string Target { get; set; }
+
+        /// <summary>
+        /// Gets or sets the wait options, or null to keep the file values.
+        /// </summary>
+        public RecorderWaitOptionsModel Waits { get; set; }
         #endregion
     }
 
@@ -265,11 +310,39 @@ namespace G4.Recorders.Common.Domain.Models
     }
 
     /// <summary>
-    /// The value of an assertion event, as the recorder broadcasts it.
+    /// The wait options a client may override at runtime.
+    /// </summary>
+    /// <remarks>
+    /// The event name is not part of the override: the recorder configuration owns it, as it owns the vocabulary.
+    /// </remarks>
+    public class RecorderWaitOptionsModel
+    {
+        #region *** Properties   ***
+        /// <summary>
+        /// Gets or sets a value indicating whether the wait chip is offered, or null to keep the file value.
+        /// </summary>
+        /// <remarks>
+        /// Turning waits on has no effect when the configuration file lists no condition.
+        /// </remarks>
+        public bool? Enabled { get; set; }
+
+        /// <summary>
+        /// Gets or sets the timeout, in milliseconds, the builder suggests for a new wait, or null to keep the file
+        /// value.
+        /// </summary>
+        /// <remarks>
+        /// The value has no upper limit; a value of zero or less is rejected and changes nothing.
+        /// </remarks>
+        public int? TimeoutMilliseconds { get; set; }
+        #endregion
+    }
+
+    /// <summary>
+    /// The value of an assertion or wait event, as the recorder broadcasts it.
     /// </summary>
     /// <remarks>
     /// Every field is sent verbatim from the configuration and the user's input. A client maps the fields to its own
-    /// vocabulary. Null fields are omitted on the wire.
+    /// vocabulary. Null fields are omitted on the wire, so an assertion carries no timeout.
     /// </remarks>
     public class RecorderAssertionValueModel
     {
@@ -301,6 +374,11 @@ namespace G4.Recorders.Common.Domain.Models
         /// Gets or sets the configured operator value, or null when the condition takes none.
         /// </summary>
         public string Operator { get; set; }
+
+        /// <summary>
+        /// Gets or sets how long, in milliseconds, a wait holds replay for its condition, or null for an assertion.
+        /// </summary>
+        public int? TimeoutMilliseconds { get; set; }
         #endregion
     }
 }

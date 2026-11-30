@@ -67,11 +67,27 @@ namespace G4.Recorders.Uia.Domain.Overlays
             // Read every part with one reader so all repairs land in one warnings list.
             var reader = new RecorderOverlaySettingsReader();
             var section = configuration.GetSection(key: SectionName);
+            var assertions = reader.ReadAssertions(section: section.GetSection(key: "Assertions"));
+            var waits = reader.ReadWaits(section: section.GetSection(key: "Waits"));
+
+            // Turn both chips off when nothing can be asserted or waited for, because the builder would open with no
+            // condition to pick; a missing or unreadable assertions.json ends here, with one warning for both.
+            var isVocabularyMissing = assertions.Conditions.Length == 0;
+            if (isVocabularyMissing && (assertions.Enabled || waits.Enabled))
+            {
+                var message = "No assertion conditions are configured (assertions.json is missing or invalid); " +
+                    "assertions and waits are off.";
+                reader._warnings.Add(message);
+                assertions.Enabled = false;
+                waits.Enabled = false;
+            }
+
             var settings = new RecorderOverlaySettingsModel
             {
                 Target = reader.ReadTarget(section),
                 Frame = reader.ReadFrame(section: section.GetSection(key: "Frame")),
-                Assertions = reader.ReadAssertions(section: section.GetSection(key: "Assertions"))
+                Assertions = assertions,
+                Waits = waits
             };
 
             return (settings, reader._warnings);
@@ -114,17 +130,10 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 _warnings.Add($"{section.Path}:WaitMilliseconds {wait} is out of range; {clampedWait} is used.");
             }
 
-            // Read the vocabulary; entries without a wire value are dropped because they cannot be sent.
+            // Read the vocabulary; entries without a wire value are dropped because they cannot be sent. The caller
+            // turns the chips off when no condition remains.
             var operators = ReadOperators(section: section.GetSection(key: "Operators"));
             var conditions = ReadConditions(section: section.GetSection(key: "Conditions"));
-
-            // Turn the builder off when nothing can be asserted, and say why.
-            if (enabled && conditions.Length == 0)
-            {
-                _warnings.Add("No assertion conditions are configured (assertions.json is missing or invalid); " +
-                    "assertions are off.");
-                enabled = false;
-            }
 
             return new RecorderAssertionSettingsModel
             {
@@ -300,6 +309,41 @@ namespace G4.Recorders.Uia.Domain.Overlays
 
             _warnings.Add($"{section.Path}:Target '{text}' is not Hover, Focused or Both; Hover is used.");
             return RecorderTargetModes.Hover;
+        }
+
+        // Reads the wait settings. Waits share the assertion vocabulary, so the caller turns them off when no condition
+        // is configured. The timeout has no upper limit, because some applications take many minutes to finish a step;
+        // a timeout of zero or less cannot hold replay, so it falls back to the default with a warning.
+        private RecorderWaitSettingsModel ReadWaits(IConfigurationSection section)
+        {
+            // Read the switches, keeping the defaults for absent or unreadable values.
+            var defaults = new RecorderWaitSettingsModel();
+            var enabled = ReadBoolean(section, key: "Enabled", defaultValue: defaults.Enabled);
+            var eventName = section["EventName"];
+            var timeout = ReadInteger(section, key: "TimeoutMilliseconds", defaultValue: defaults.TimeoutMilliseconds);
+
+            // Keep the configured event name unless it is blank, because clients map wait events by name.
+            if (string.IsNullOrWhiteSpace(eventName))
+            {
+                eventName = defaults.EventName;
+            }
+
+            // Replace a timeout that cannot hold replay, and say so; large values are kept as they are.
+            if (timeout <= 0)
+            {
+                var message = $"{section.Path}:TimeoutMilliseconds {timeout} is not greater than zero; " +
+                    $"{defaults.TimeoutMilliseconds} is used.";
+                _warnings.Add(message);
+                timeout = defaults.TimeoutMilliseconds;
+            }
+
+            // Return the repaired values; the caller turns waits off when the vocabulary is missing.
+            return new RecorderWaitSettingsModel
+            {
+                Enabled = enabled,
+                EventName = eventName.Trim(),
+                TimeoutMilliseconds = timeout
+            };
         }
 
         // Reads the non-blank values of a configuration list in order, trimmed.

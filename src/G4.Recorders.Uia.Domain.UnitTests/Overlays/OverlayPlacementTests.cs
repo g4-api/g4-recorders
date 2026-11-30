@@ -18,6 +18,40 @@ namespace G4.Recorders.Uia.Domain.UnitTests.Overlays
         // Provides the chip size used by the placement tests.
         private static readonly Size ChipSize = new(width: 70, height: 20);
 
+        // Provides the part widths of a chip with an assert part and a wait part.
+        private static readonly int[] TwoPartWidths = [70, 60];
+
+        [TestMethod(DisplayName = "Verify that a click maps to the chip part under it, and an edge click to the " +
+            "nearest part")]
+        #region *** Data Set ***
+        [DataRow(0, 0)]
+        [DataRow(69, 0)]
+        [DataRow(70, 1)]
+        [DataRow(129, 1)]
+        [DataRow(130, 1)]
+        [DataRow(-3, 0)]
+        #endregion
+        public void PlacementFindPartTest(int x, int expected)
+        {
+            // Act: find the part under a horizontal position on a chip with a 70 pixel and a 60 pixel part.
+            var index = OverlayPlacement.FindPartIndex(TwoPartWidths, x);
+
+            // Assert: each part owns its pixels up to its right edge, and positions outside fall to the nearest part.
+            Assert.AreEqual(expected, index);
+        }
+
+        [TestMethod(DisplayName = "Verify that a chip without parts reports no part")]
+        public void PlacementFindPartEmptyTest()
+        {
+            // Act: look for a part on chips with no part list and an empty one.
+            var missing = OverlayPlacement.FindPartIndex(partWidths: null, x: 10);
+            var empty = OverlayPlacement.FindPartIndex(partWidths: [], x: 10);
+
+            // Assert: neither chip has a part to open.
+            Assert.AreEqual(-1, missing);
+            Assert.AreEqual(-1, empty);
+        }
+
         [TestMethod(DisplayName = "Verify that the frame surrounds the element without covering it")]
         public void PlacementFrameBoundsTest()
         {

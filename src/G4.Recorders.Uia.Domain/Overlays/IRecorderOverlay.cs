@@ -5,26 +5,26 @@ using G4.Recorders.Uia.Domain.Models;
 namespace G4.Recorders.Uia.Domain.Overlays
 {
     /// <summary>
-    /// The on-screen overlay of the UIA recorder: the frame around the targeted element, the assertion chip and the
-    /// assertion builder.
+    /// The on-screen overlay of the UIA recorder: the frame around the targeted element, the chip with its assert and
+    /// wait parts, and the builder.
     /// </summary>
     /// <remarks>
     /// The capture service feeds the overlay from its existing hover and focus snapshots and its input hooks, and
-    /// broadcasts the assertions the overlay raises through the same path as input events. The hook-facing members
-    /// (<see cref="AddInput"/>, <see cref="TestOwnForeground"/>, <see cref="TestOwnPoint"/>) read only in-memory state
-    /// and return immediately, because they run inside low-level hook callbacks. Nothing here performs UI Automation
-    /// work on the caller's thread.
+    /// broadcasts the assertions and waits the overlay raises through the same path as input events. The hook-facing
+    /// members (<see cref="AddInput"/>, <see cref="TestOwnForeground"/>, <see cref="TestOwnPoint"/>) read only
+    /// in-memory state and return immediately, because they run inside low-level hook callbacks. Nothing here performs
+    /// UI Automation work on the caller's thread.
     /// </remarks>
     public interface IRecorderOverlay : IDisposable
     {
         #region *** Methods      ***
         /// <summary>
-        /// Occurs when the user adds an assertion in the builder.
+        /// Occurs when the user adds an assertion or a wait in the builder.
         /// </summary>
         /// <remarks>
         /// Raised on the overlay UI thread; handlers return quickly and never block it.
         /// </remarks>
-        event EventHandler<RecorderAssertionEventArgs> AssertionAdded;
+        event EventHandler<RecorderStepEventArgs> StepAdded;
 
         /// <summary>
         /// Records user input that the recorder captured, which hides the chip and restarts the dwell wait.

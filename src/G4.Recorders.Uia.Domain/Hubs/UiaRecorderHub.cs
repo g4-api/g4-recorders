@@ -61,9 +61,10 @@ namespace G4.Recorders.Uia.Domain.Hubs
             await base.OnDisconnectedAsync(exception).ConfigureAwait(false);
         }
 
-        // Overrides the overlay options for every connected client: the target, the frame switch, the assertion switch
-        // and the wait. A missing field keeps the recorder file value. Returns the options in effect; an unknown target
-        // fails the call and changes nothing.
+        // Overrides the overlay options for every connected client: the target, the frame switch, the assertion switch,
+        // the chip delay, the wait switch and the suggested wait timeout. A missing field keeps the recorder file value.
+        // Returns the options in effect; an unknown target or a wait timeout of zero or less fails the call and changes
+        // nothing.
         [HubMethodName(name: nameof(SetRecorderOptions))]
         public RecorderOptionsModel SetRecorderOptions(RecorderOptionsModel options)
         {

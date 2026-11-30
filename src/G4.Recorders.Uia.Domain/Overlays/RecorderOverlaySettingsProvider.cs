@@ -17,7 +17,8 @@ namespace G4.Recorders.Uia.Domain.Overlays
     /// The provider reads the <c>G4</c> configuration section once at startup and again whenever the configuration
     /// reloads, for example after <c>assertions.json</c> is saved. Every repaired value is logged as a warning, so a
     /// broken file is visible without stopping the recorder. A client may override the target, the frame switch, the
-    /// assertion switch and the wait through <see cref="SetOptions"/>; the override is process-wide and lasts until
+    /// assertion switch, the chip delay, the wait switch and the suggested wait timeout through
+    /// <see cref="SetOptions"/>; the override is process-wide and lasts until
     /// <see cref="ResetOptions"/>, which the hub calls when the last client disconnects. Readers on any thread get an
     /// immutable snapshot through <see cref="Current"/>; every change replaces the snapshot atomically. The provider is a
     /// process-wide singleton.
@@ -90,7 +91,12 @@ namespace G4.Recorders.Uia.Domain.Overlays
                     WaitMilliseconds = current.Assertions.WaitMilliseconds
                 },
                 Frame = new RecorderFrameOptionsModel { Enabled = current.Frame.Enabled },
-                Target = current.Target
+                Target = current.Target,
+                Waits = new RecorderWaitOptionsModel
+                {
+                    Enabled = current.Waits.Enabled,
+                    TimeoutMilliseconds = current.Waits.TimeoutMilliseconds
+                }
             };
         }
 
@@ -112,16 +118,13 @@ namespace G4.Recorders.Uia.Domain.Overlays
         /// </summary>
         /// <param name="options">The override; a missing field keeps the file value, and null drops the override.</param>
         /// <returns>The options in effect after the change.</returns>
-        /// <exception cref="ArgumentException">The target is not <c>Hover</c>, <c>Focused</c> or <c>Both</c>.</exception>
+        /// <exception cref="ArgumentException">
+        /// The target is not <c>Hover</c>, <c>Focused</c> or <c>Both</c>, or the wait timeout is zero or less.
+        /// </exception>
         public RecorderOptionsModel SetOptions(RecorderOptionsModel options)
         {
-            // Reject an unknown target before anything changes, so a typo never silently switches the mode.
-            var target = options?.Target;
-            if (!string.IsNullOrWhiteSpace(target) && RecorderOverlaySettingsReader.ResolveTargetMode(target) == null)
-            {
-                var message = $"Target '{target}' is not Hover, Focused or Both.";
-                throw new ArgumentException(message, nameof(options));
-            }
+            // Reject unusable values before anything changes, so a typo never silently switches the overlay.
+            AssertOptions(options);
 
             // Replace the override as a whole and publish the merged settings in one write.
             lock (_syncRoot)
@@ -131,6 +134,27 @@ namespace G4.Recorders.Uia.Domain.Overlays
             }
 
             return GetOptions();
+
+            // Asserts the override values the overlay cannot use: an unknown target and a wait timeout of zero or less.
+            // The check runs before the lock and changes no state; each failure names the owning parameter.
+            static void AssertOptions(RecorderOptionsModel options)
+            {
+                // Reject an unknown target, because a typo would otherwise switch the mode silently.
+                var target = options?.Target;
+                if (!string.IsNullOrWhiteSpace(target) && RecorderOverlaySettingsReader.ResolveTargetMode(target) == null)
+                {
+                    var message = $"Target '{target}' is not Hover, Focused or Both.";
+                    throw new ArgumentException(message, nameof(options));
+                }
+
+                // Reject a wait timeout that cannot hold replay; large values are accepted as they are.
+                var timeout = options?.Waits?.TimeoutMilliseconds;
+                if (timeout <= 0)
+                {
+                    var message = $"Waits timeout {timeout} is not greater than zero.";
+                    throw new ArgumentException(message, nameof(options));
+                }
+            }
         }
 
         // Reads the configuration and publishes the result with the current override applied. A failure keeps the
@@ -163,6 +187,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
                     {
                         _fileSettings = new RecorderOverlaySettingsModel();
                         _fileSettings.Assertions.Enabled = false;
+                        _fileSettings.Waits.Enabled = false;
                         Volatile.Write(ref _current, NewEffectiveSettings(_fileSettings, _options));
                     }
                 }
@@ -170,7 +195,8 @@ namespace G4.Recorders.Uia.Domain.Overlays
         }
 
         // Applies an override to the file settings and returns a new snapshot; the inputs are never modified. The
-        // vocabulary always comes from the file, and turning assertions on cannot offer a builder without conditions.
+        // vocabulary always comes from the file, and turning assertions or waits on cannot offer a builder without
+        // conditions. The caller has already rejected a wait timeout of zero or less.
         private static RecorderOverlaySettingsModel NewEffectiveSettings(
             RecorderOverlaySettingsModel file,
             RecorderOptionsModel options)
@@ -180,14 +206,18 @@ namespace G4.Recorders.Uia.Domain.Overlays
             var isFrameEnabled = options?.Frame?.Enabled ?? file.Frame.Enabled;
             var isAssertionsEnabled = options?.Assertions?.Enabled ?? file.Assertions.Enabled;
             var wait = options?.Assertions?.WaitMilliseconds ?? file.Assertions.WaitMilliseconds;
+            var isWaitsEnabled = options?.Waits?.Enabled ?? file.Waits.Enabled;
+            var timeout = options?.Waits?.TimeoutMilliseconds ?? file.Waits.TimeoutMilliseconds;
+            var isVocabularyPresent = file.Assertions.Conditions.Length > 0;
 
-            // Copy the file settings with the overridden values applied, clamping the wait like the file reader does.
+            // Copy the file settings with the overridden values applied, clamping the chip delay like the file reader
+            // does; the wait timeout has no upper limit.
             return new RecorderOverlaySettingsModel
             {
                 Assertions = new RecorderAssertionSettingsModel
                 {
                     Conditions = file.Assertions.Conditions,
-                    Enabled = isAssertionsEnabled && file.Assertions.Conditions.Length > 0,
+                    Enabled = isAssertionsEnabled && isVocabularyPresent,
                     EventName = file.Assertions.EventName,
                     Operators = file.Assertions.Operators,
                     WaitMilliseconds = RecorderOverlaySettingsReader.ClampWait(wait)
@@ -199,7 +229,13 @@ namespace G4.Recorders.Uia.Domain.Overlays
                     ExcludeFromCapture = file.Frame.ExcludeFromCapture,
                     Thickness = file.Frame.Thickness
                 },
-                Target = target
+                Target = target,
+                Waits = new RecorderWaitSettingsModel
+                {
+                    Enabled = isWaitsEnabled && isVocabularyPresent,
+                    EventName = file.Waits.EventName,
+                    TimeoutMilliseconds = timeout
+                }
             };
         }
         #endregion

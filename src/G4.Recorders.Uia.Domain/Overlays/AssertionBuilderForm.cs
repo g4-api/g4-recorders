@@ -9,12 +9,14 @@ namespace G4.Recorders.Uia.Domain.Overlays
 {
     /// <summary>
     /// The assertion builder: the small window that lets the user pick a condition, an operator and an expected value
-    /// for the framed element.
+    /// for the framed element, as an assertion or as a wait with a timeout.
     /// </summary>
     /// <remarks>
-    /// The overlay opens the builder from the chip, gives it keyboard focus, and restores the previous foreground
-    /// window when it closes. <c>Add</c> sends the assertion and closes, <c>Add another</c> sends and stays open, and
-    /// <c>Cancel</c>, Esc or the close box only close. The builder never reads the element itself: it raises
+    /// The overlay opens the builder from a chip part, in that part's mode, gives it keyboard focus, and restores the
+    /// previous foreground window when it closes. Both modes use the same assertion vocabulary; the wait mode adds a
+    /// timeout row prefilled from the wait settings. <c>Add</c> sends the step and closes, <c>Add another</c> sends and
+    /// stays open in the same mode, and <c>Cancel</c>, Esc or the close box only close. The builder never reads the
+    /// element itself: it raises
     /// <see cref="ValueRequested"/> and the overlay answers through <see cref="SetActual"/> from a background read, so a
     /// slow provider never freezes the window. Closing hides the window instead of destroying it, so one instance
     /// serves the whole recorder lifetime on the overlay UI thread.
@@ -48,6 +50,9 @@ namespace G4.Recorders.Uia.Domain.Overlays
         // Lists the configured conditions by label, in configuration order.
         private readonly ComboBox _conditionBox;
 
+        // Labels the condition list: Condition for an assertion and Wait until for a wait.
+        private readonly Label _conditionLabel;
+
         // Takes the expected value, prefilled from the live value until the user edits it.
         private readonly TextBox _expectedBox;
 
@@ -62,6 +67,9 @@ namespace G4.Recorders.Uia.Domain.Overlays
 
         // Indicates whether the expected box is being filled by the builder rather than by the user.
         private bool _isPrefilling;
+
+        // Holds the mode of this builder session, one of the OverlayBuilderModes values; Add another keeps it.
+        private string _mode = OverlayBuilderModes.Assertion;
 
         // Lists the operators the selected condition accepts.
         private readonly ComboBox _operatorBox;
@@ -78,8 +86,14 @@ namespace G4.Recorders.Uia.Domain.Overlays
         // Names the framed element, so the user knows what is being asserted.
         private readonly Label _targetLabel;
 
+        // Takes the wait timeout in milliseconds; its range starts at one, so it can never hold zero or less.
+        private readonly NumericUpDown _timeoutBox;
+
+        // Labels the timeout box; shown together with it in the wait mode only.
+        private readonly Label _timeoutLabel;
+
         /// <summary>
-        /// Occurs when the user adds an assertion with <c>Add</c> or <c>Add another</c>.
+        /// Occurs when the user adds an assertion or a wait with <c>Add</c> or <c>Add another</c>.
         /// </summary>
         internal event EventHandler<AssertionBuilderEventArgs> Added;
 
@@ -123,6 +137,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 Font = new Font(prototype: Font, newStyle: FontStyle.Bold),
                 Margin = new Padding(left: 0, top: 0, right: 0, bottom: 6)
             };
+            _conditionLabel = NewFieldLabel(text: "Condition");
             _conditionBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = InputWidth };
             _operatorLabel = NewFieldLabel(text: "Operator");
             _operatorBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = InputWidth };
@@ -135,6 +150,15 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 AutoSize = true,
                 ForeColor = SystemColors.GrayText,
                 MaximumSize = new Size(width: 340, height: 0)
+            };
+            _timeoutLabel = NewFieldLabel(text: "Timeout (ms)");
+            _timeoutBox = new NumericUpDown
+            {
+                Increment = 1000,
+                Maximum = int.MaxValue,
+                Minimum = 1,
+                Value = 10000,
+                Width = InputWidth
             };
             _addButton = new Button { AutoSize = true, Text = "Add" };
             _addAnotherButton = new Button { AutoSize = true, Text = "Add another" };
@@ -150,11 +174,11 @@ namespace G4.Recorders.Uia.Domain.Overlays
             };
             buttons.Controls.AddRange([cancelButton, _addAnotherButton, _addButton]);
 
-            // Lay the fields out as label and input rows, followed by the live value and the buttons.
+            // Lay the fields out as label and input rows, followed by the live value, the wait timeout and the buttons.
             var layout = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Dock = DockStyle.Fill };
             layout.Controls.Add(_targetLabel, column: 0, row: 0);
             layout.SetColumnSpan(_targetLabel, value: 2);
-            layout.Controls.Add(NewFieldLabel(text: "Condition"), column: 0, row: 1);
+            layout.Controls.Add(_conditionLabel, column: 0, row: 1);
             layout.Controls.Add(_conditionBox, column: 1, row: 1);
             layout.Controls.Add(_operatorLabel, column: 0, row: 2);
             layout.Controls.Add(_operatorBox, column: 1, row: 2);
@@ -163,7 +187,9 @@ namespace G4.Recorders.Uia.Domain.Overlays
             layout.Controls.Add(_expectedLabel, column: 0, row: 4);
             layout.Controls.Add(_expectedBox, column: 1, row: 4);
             layout.Controls.Add(_actualLabel, column: 1, row: 5);
-            layout.Controls.Add(buttons, column: 0, row: 6);
+            layout.Controls.Add(_timeoutLabel, column: 0, row: 6);
+            layout.Controls.Add(_timeoutBox, column: 1, row: 6);
+            layout.Controls.Add(buttons, column: 0, row: 7);
             layout.SetColumnSpan(buttons, value: 2);
             Controls.Add(layout);
 
@@ -182,22 +208,33 @@ namespace G4.Recorders.Uia.Domain.Overlays
 
         #region *** Methods      ***
         /// <summary>
-        /// Fills the builder for a new element and resets every input.
+        /// Fills the builder for a new element in a mode and resets every input.
         /// </summary>
-        /// <param name="settings">The assertion settings in effect.</param>
-        /// <param name="targetText">The element description shown at the top.</param>
-        /// <param name="isPassword">Whether the element is a password field.</param>
-        internal void Reset(RecorderAssertionSettingsModel settings, string targetText, bool isPassword)
+        /// <param name="options">The settings in effect, the mode, and the element to describe.</param>
+        internal void Reset(ResetOptions options)
         {
-            // Keep the settings and the password flag for the rest of this builder session.
-            _settings = settings;
-            _isPassword = isPassword;
-            _targetLabel.Text = targetText;
+            // Require the session inputs, because every row below is filled from them.
+            ArgumentNullException.ThrowIfNull(argument: options);
+
+            // Keep the vocabulary, the mode and the password flag for the rest of this builder session.
+            _settings = options.Settings.Assertions;
+            _mode = options.Mode;
+            _isPassword = options.IsPassword;
+            _targetLabel.Text = options.TargetText;
+
+            // Name the window and the condition row after the mode, and show the timeout row for a wait only, prefilled
+            // with the suggested timeout so the default wait needs no typing.
+            var isWait = options.Mode == OverlayBuilderModes.Wait;
+            Text = isWait ? "Add wait" : "Add assertion";
+            _conditionLabel.Text = isWait ? "Wait until" : "Condition";
+            _timeoutLabel.Visible = isWait;
+            _timeoutBox.Visible = isWait;
+            _timeoutBox.Value = Math.Max(val1: 1, val2: options.Settings.Waits.TimeoutMilliseconds);
 
             // Reload the conditions in configuration order.
             _conditionBox.BeginUpdate();
             _conditionBox.Items.Clear();
-            _conditionBox.Items.AddRange([.. settings.Conditions.Select(condition => condition.Label)]);
+            _conditionBox.Items.AddRange([.. _settings.Conditions.Select(condition => condition.Label)]);
             _conditionBox.EndUpdate();
 
             // Clear the inputs so nothing from the previous element leaks into this one, then select the first
@@ -205,7 +242,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
             _attributeBox.Text = string.Empty;
             SetExpected(text: string.Empty);
             _isExpectedEdited = false;
-            _conditionBox.SelectedIndex = settings.Conditions.Length > 0 ? 0 : -1;
+            _conditionBox.SelectedIndex = _settings.Conditions.Length > 0 ? 0 : -1;
 
             // Start every session on the condition list, so the keyboard flow is the same for every element and the
             // focus never stays on a button from the previous session.
@@ -259,7 +296,8 @@ namespace G4.Recorders.Uia.Domain.Overlays
             }
         }
 
-        // Builds the assertion from the inputs and raises Added; the builder closes unless the user asked for another.
+        // Builds the assertion or the wait from the inputs and raises Added; the builder closes unless the user asked
+        // for another, which stays in the same mode.
         private void AddAssertion(bool isClosing)
         {
             // Read the selected condition; without one there is nothing to send.
@@ -269,19 +307,22 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 return;
             }
 
-            // Leave out every field the condition does not take, so the event carries only meaningful values.
+            // Leave out every field the condition does not take, so the event carries only meaningful values; only a
+            // wait carries a timeout.
             var selectedOperator = _operatorBox.SelectedItem as RecorderAssertionOperatorModel;
+            var isWait = _mode == OverlayBuilderModes.Wait;
             var value = new RecorderAssertionValueModel
             {
                 Actual = _actual,
                 Attribute = condition.RequiresAttribute ? _attributeBox.Text.Trim() : null,
                 Condition = condition.Value,
                 Expected = condition.RequiresExpected ? _expectedBox.Text : null,
-                Operator = _operatorBox.Items.Count > 0 ? selectedOperator?.Value : null
+                Operator = _operatorBox.Items.Count > 0 ? selectedOperator?.Value : null,
+                TimeoutMilliseconds = isWait ? (int)_timeoutBox.Value : null
             };
 
-            // Send the assertion, then close unless the user wants to add another on the same element.
-            Added?.Invoke(this, new AssertionBuilderEventArgs(value));
+            // Send the step, then close unless the user wants to add another on the same element.
+            Added?.Invoke(this, new AssertionBuilderEventArgs(mode: _mode, value));
             if (isClosing)
             {
                 Hide();
@@ -400,6 +441,35 @@ namespace G4.Recorders.Uia.Domain.Overlays
         private static Label NewFieldLabel(string text)
         {
             return new Label { Anchor = AnchorStyles.Left, AutoSize = true, Text = text };
+        }
+        #endregion
+
+        #region *** Nested Types ***
+        /// <summary>
+        /// The inputs of one builder session: the settings in effect, the mode, and the element being described.
+        /// </summary>
+        internal sealed class ResetOptions
+        {
+            /// <summary>
+            /// Gets a value indicating whether the element is a password field, which never gets a prefill or an actual
+            /// value.
+            /// </summary>
+            internal bool IsPassword { get; init; }
+
+            /// <summary>
+            /// Gets the builder mode, one of the <see cref="OverlayBuilderModes"/> values.
+            /// </summary>
+            internal string Mode { get; init; }
+
+            /// <summary>
+            /// Gets the overlay settings in effect: the assertion vocabulary and the suggested wait timeout.
+            /// </summary>
+            internal RecorderOverlaySettingsModel Settings { get; init; }
+
+            /// <summary>
+            /// Gets the element description shown at the top, for example: Button "Save".
+            /// </summary>
+            internal string TargetText { get; init; }
         }
         #endregion
     }
