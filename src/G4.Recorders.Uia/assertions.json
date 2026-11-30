@@ -1,57 +1,105 @@
 {
-    "G4": {
-        "Target": "Hover",
-        "Frame": {
-            "Enabled": true,
-            "Color": "#FF6A00",
-            "Thickness": 2,
-            "ExcludeFromCapture": true
-        },
-        "Assertions": {
-            "Enabled": true,
-            "EventName": "Assert",
-            "WaitMilliseconds": 1500,
-            "Operators": [
-                { "Value": "Equal", "Label": "equals" },
-                { "Value": "NotEqual", "Label": "does not equal" },
-                { "Value": "Match", "Label": "matches (regular expression)" },
-                { "Value": "NotMatch", "Label": "does not match (regular expression)" },
-                { "Value": "Greater", "Label": "is greater than" },
-                { "Value": "GreaterEqual", "Label": "is greater than or equal to" },
-                { "Value": "Lower", "Label": "is lower than" },
-                { "Value": "LowerEqual", "Label": "is lower than or equal to" }
-            ],
-            "Conditions": [
-                {
-                    "Value": "ElementText",
-                    "Label": "Text",
-                    "Source": "Text",
-                    "Operators": [ "Equal", "NotEqual", "Match", "NotMatch" ]
-                },
-                {
-                    "Value": "ElementTextLength",
-                    "Label": "Text length",
-                    "Source": "TextLength",
-                    "Operators": [ "Equal", "NotEqual", "Greater", "GreaterEqual", "Lower", "LowerEqual" ]
-                },
-                {
-                    "Value": "ElementAttribute",
-                    "Label": "Attribute",
-                    "RequiresAttribute": true,
-                    "Operators": [ "Equal", "NotEqual", "Match", "NotMatch" ]
-                },
-                {
-                    "Value": "ElementExists",
-                    "Label": "Exists",
-                    "RequiresExpected": false,
-                    "Operators": []
-                },
-                {
-                    "Value": "ElementCount",
-                    "Label": "Count",
-                    "Operators": [ "Equal", "NotEqual", "Greater", "GreaterEqual", "Lower", "LowerEqual" ]
-                }
-            ]
-        }
-    }
+	"G4": {
+		"Target": "Hover",
+		"Frame": {
+			"Enabled": true,
+			"Color": "#FF6A00",
+			"Thickness": 2,
+			"ExcludeFromCapture": true
+		},
+		"Assertions": {
+			"Enabled": true,
+			"EventName": "Assert",
+			"WaitMilliseconds": 1500,
+			"Operators": [
+				{
+					"Value": "Equal",
+					"Label": "equals"
+				},
+				{
+					"Value": "NotEqual",
+					"Label": "does not equal"
+				},
+				{
+					"Value": "Match",
+					"Label": "matches (regular expression)"
+				},
+				{
+					"Value": "NotMatch",
+					"Label": "does not match (regular expression)"
+				},
+				{
+					"Value": "Greater",
+					"Label": "is greater than"
+				},
+				{
+					"Value": "GreaterEqual",
+					"Label": "is greater than or equal to"
+				},
+				{
+					"Value": "Lower",
+					"Label": "is lower than"
+				},
+				{
+					"Value": "LowerEqual",
+					"Label": "is lower than or equal to"
+				}
+			],
+			"Conditions": [
+				{
+					"Value": "ElementText",
+					"Label": "Text",
+					"Source": "Text",
+					"Operators": [
+						"Equal",
+						"NotEqual",
+						"Match",
+						"NotMatch"
+					]
+				},
+				{
+					"Value": "ElementTextLength",
+					"Label": "Text length",
+					"Source": "TextLength",
+					"Operators": [
+						"Equal",
+						"NotEqual",
+						"Greater",
+						"GreaterEqual",
+						"Lower",
+						"LowerEqual"
+					]
+				},
+				{
+					"Value": "ElementAttribute",
+					"Label": "Attribute",
+					"RequiresAttribute": true,
+					"Operators": [
+						"Equal",
+						"NotEqual",
+						"Match",
+						"NotMatch"
+					]
+				},
+				{
+					"Value": "ElementExists",
+					"Label": "Exists",
+					"RequiresExpected": false,
+					"Operators": []
+				},
+				{
+					"Value": "ElementCount",
+					"Label": "Count",
+					"Operators": [
+						"Equal",
+						"NotEqual",
+						"Greater",
+						"GreaterEqual",
+						"Lower",
+						"LowerEqual"
+					]
+				}
+			]
+		}
+	}
 }
