@@ -14,6 +14,7 @@ using G4.Recorders.Sap.Domain.Middlewares;
 using G4.Recorders.Sap.Domain.Models;
 using G4.Recorders.Sap.Domain.Scripting;
 using G4.Recorders.Sap.Domain.UnitTests.Support;
+using G4.Recorders.Windows.Domain;
 
 namespace G4.Recorders.Sap.Domain.UnitTests
 {
@@ -58,7 +59,7 @@ namespace G4.Recorders.Sap.Domain.UnitTests
 
                 return ((int)SapGuiNavigator.GetLong(field, "ScreenLeft") + 5, (int)SapGuiNavigator.GetLong(field, "ScreenTop") + 5);
             });
-            var repository = new SapRecorderRepository(host, new SapCursorPositionProvider());
+            var repository = new SapRecorderRepository(host, new WindowsCursorPositionProvider());
 
             // Act: peek by point and by focus.
             var byPoint = repository.GetElementChain(x, y);
@@ -115,6 +116,59 @@ namespace G4.Recorders.Sap.Domain.UnitTests
 
             // Assert: once no client listens, the session leaves recording mode.
             WaitFor(() => !host.Invoke(application => SapGuiNavigator.GetBoolean(GetSession(application), "Record")), "recording mode to be restored");
+            await service.StopAsync(CancellationToken.None);
+        }
+
+        [TestMethod(DisplayName = "Verify that a logon through the toolbar Enter button is recorded once, as the Enter key, and leaves the simulator running")]
+        public async Task NativeSapToolbarLogonTest()
+        {
+            // Arrange: the simulator, a host, and the action capture with a collecting broadcaster.
+            using var simulator = SimulatorProcess.Start();
+            using var host = new SapScriptingHost();
+            var broadcaster = new CollectingBroadcaster();
+            var statusStore = new SapRecordingStatusStore();
+            using var service = new SapActionCaptureService(host, broadcaster, statusStore, NewOptionsStore(), NullLogger<SapActionCaptureService>.Instance);
+
+            RecorderConnectionState.Instance.AddConnection();
+            try
+            {
+                await service.StartAsync(CancellationToken.None);
+                WaitFor(() => statusStore.GetSessions().Any(i => i.IsRecording), "the session to start recording");
+
+                // Act: type the user and the password, then press the toolbar Enter button, which replaces the
+                // logon screen while its fields are still marked as changed.
+                host.Invoke(application =>
+                {
+                    ((ISapGuiObject)application.InvokeMethod("findById", UserFieldId, false)).SetProperty("Text", "BCUSER");
+                    ((ISapGuiObject)application.InvokeMethod("findById", PasswordFieldId, false)).SetProperty("Text", "secret");
+                    ((ISapGuiObject)application.InvokeMethod("findById", MainWindowId + "/tbar[0]/btn[0]", false)).InvokeMethod("press");
+
+                    return true;
+                });
+                WaitFor(() => broadcaster.Messages.Count >= 3, "three nativeSap messages");
+
+                // Act: send one more key on the new screen, which reports the fields changed since the last submit;
+                // the fields of the screen that was left must not be among them.
+                host.Invoke(application =>
+                {
+                    ((ISapGuiObject)application.InvokeMethod("findById", MainWindowId, false)).InvokeMethod("sendVKey", 0);
+
+                    return true;
+                });
+                WaitFor(() => broadcaster.Messages.Count >= 4, "the key on the new screen");
+            }
+            finally
+            {
+                RecorderConnectionState.Instance.RemoveConnection();
+            }
+
+            // Assert: the button click is one action, the Enter key, after both field texts; nothing is reported
+            // for the fields of the screen that was left, and the simulator still answers.
+            string[] expectedEvents = ["SendKeys", "SendKeys", "SendSapVirtualKey", "SendSapVirtualKey"];
+            var events = broadcaster.Messages.Select(i => i.NativeSap).ToList();
+            var isAnswering = host.Invoke(application => GetSession(application) is not null);
+            Assert.AreSequenceEqual(expectedEvents, events.Select(i => i.Event));
+            Assert.IsTrue(isAnswering);
             await service.StopAsync(CancellationToken.None);
         }
 

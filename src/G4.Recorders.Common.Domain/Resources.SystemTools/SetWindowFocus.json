@@ -1,7 +1,7 @@
 {
 	"name": "g4.SetWindowFocus",
 	"title": "Bring A Window To The Foreground",
-	"description": "Best-effort attempt to restore and focus a running process's top-level window before a screen-dependent operation runs.",
+	"description": "Best-effort attempt to restore and focus a top-level window on the recorder's target surface before a screen-dependent operation runs.",
 	"inputSchema": {
 		"type": "object",
 		"properties": {

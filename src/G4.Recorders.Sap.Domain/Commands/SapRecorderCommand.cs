@@ -8,6 +8,7 @@ using System.Text.Json.Serialization;
 
 using G4.Recorders.Sap.Domain.Models;
 using G4.Recorders.Sap.Domain.Scripting;
+using G4.Recorders.Windows.Domain;
 
 namespace G4.Recorders.Sap.Domain.Commands
 {
@@ -72,7 +73,7 @@ namespace G4.Recorders.Sap.Domain.Commands
 
             // Attach to SAP GUI for this one lookup; the host's thread and attachment are not running here.
             using var scriptingHost = new SapScriptingHost();
-            var repository = new SapRecorderRepository(scriptingHost, new SapCursorPositionProvider());
+            var repository = new SapRecorderRepository(scriptingHost, new WindowsCursorPositionProvider());
 
             try
             {

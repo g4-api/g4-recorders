@@ -162,6 +162,9 @@ namespace G4.Recorders.Sap.Domain.UnitTests
             // Gets or sets the screenshot every capture returns.
             internal RecorderScreenshotModel Metrics { get; set; } = new() { Height = 1, Width = 1 };
 
+            // Returns an empty capabilities report.
+            public RecorderCapabilitiesModel GetCapabilities() => new();
+
             // Returns an empty chain.
             public SapChainModel GetElementChain() => new();
 

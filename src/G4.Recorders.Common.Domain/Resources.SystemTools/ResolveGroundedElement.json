@@ -1,0 +1,42 @@
+{
+	"name": "g4.ResolveGroundedElement",
+	"title": "Ground A Coordinate Against The Target Surface",
+	"description": "Resolves the element at the given coordinates of the recorder's target surface and returns its chain in the recorder's own shape. Unless skipOffset is set, the chain also carries the point's pixel offset from the element's top-left corner.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {
+			"x": {
+				"type": "integer",
+				"description": "The horizontal target-surface coordinate to ground against."
+			},
+			"y": {
+				"type": "integer",
+				"description": "The vertical target-surface coordinate to ground against."
+			},
+			"skipOffset": {
+				"type": "boolean",
+				"description": "When true, skips offset computation and leaves the returned chain's offset empty."
+			}
+		},
+		"required": [
+			"x",
+			"y"
+		]
+	},
+	"outputSchema": {
+		"type": "object",
+		"properties": {
+			"locator": {
+				"type": "string",
+				"description": "The locator of the grounded element, in the form the recorder's driver resolves."
+			},
+			"path": {
+				"type": "array",
+				"description": "The chain of the grounded element, in the recorder's own node shape.",
+				"items": {
+					"type": "object"
+				}
+			}
+		}
+	}
+}

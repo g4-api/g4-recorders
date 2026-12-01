@@ -1,19 +1,20 @@
+using G4.Recorders.Common.Domain;
 using G4.Recorders.Common.Domain.Models;
 
 using System.Runtime.InteropServices;
 
-namespace G4.Recorders.Uia.Domain
+namespace G4.Recorders.Windows.Domain
 {
     /// <summary>
-    /// Reads physical cursor coordinates from Windows for current-position UIA peek requests.
+    /// Reads physical cursor coordinates from Windows, for every recorder that observes a Windows desktop.
     /// </summary>
-    public class UiaCursorPositionProvider : IUiaCursorPositionProvider
+    public class WindowsCursorPositionProvider : IRecorderCursorPositionProvider
     {
         #region *** Methods      ***
         /// <inheritdoc />
         public bool GetCurrent(out RecorderPointModel point)
         {
-            // Read physical coordinates so the result uses the same DPI-aware space as UI Automation.
+            // Read physical coordinates so the result uses the same DPI-aware space as the screenshots and the pointer operations.
             var isPositionAvailable = GetPhysicalCursorPos(out var nativePoint);
 
             // Publish a stable model even on failure so callers never observe partially initialized coordinates.

@@ -23,7 +23,8 @@
 	     COM reference and builds with the dotnet CLI. -->
 
 	<ItemGroup>
-		<!-- Embeds the fixed MCP tool catalog, so the MCP repository loads it without touching disk at runtime. -->
+		<!-- Embeds the SAP-specific tools (grounding returns a SAP chain); the tools every recorder shares are
+		     embedded in G4.Recorders.Common.Domain and merged by RecorderToolCatalog. -->
 		<EmbeddedResource Include="Resources.SystemTools\**\*.*" />
 	</ItemGroup>
 
@@ -33,6 +34,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\G4.Recorders.Common.Domain\G4.Recorders.Common.Domain.csproj" />
+		<ProjectReference Include="..\G4.Recorders.Windows.Domain\G4.Recorders.Windows.Domain.csproj" />
 	</ItemGroup>
 
 </Project>

@@ -1,0 +1,69 @@
+{
+	"name": "g4.InvokePointerClick",
+	"title": "Click The Pointer",
+	"description": "Clicks one pointer button at a point on the recorder's target surface. The recorder performs a real click, so applications react to it and an open recording captures it. Take a screenshot and convert the picked pixel with g4.ConvertScreenshotPoint first; never guess coordinates.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {
+			"x": {
+				"type": "integer",
+				"description": "The horizontal target-surface coordinate, as g4.ConvertScreenshotPoint returns it."
+			},
+			"y": {
+				"type": "integer",
+				"description": "The vertical target-surface coordinate, as g4.ConvertScreenshotPoint returns it."
+			},
+			"button": {
+				"type": "string",
+				"enum": [
+					"left",
+					"right",
+					"middle"
+				],
+				"description": "The button to click. Defaults to left; right opens a context menu."
+			},
+			"count": {
+				"type": "integer",
+				"enum": [
+					1,
+					2
+				],
+				"description": "The number of presses: 1 for a click, 2 for a double click. Defaults to 1."
+			}
+		},
+		"required": [
+			"x",
+			"y"
+		],
+		"additionalProperties": false
+	},
+	"outputSchema": {
+		"type": "object",
+		"properties": {
+			"action": {
+				"type": "string",
+				"description": "The action that was performed."
+			},
+			"flushed": {
+				"type": "boolean",
+				"description": "True when the recorder handled the events of the action before the call returned."
+			},
+			"point": {
+				"type": "object",
+				"description": "Where the pointer was left. Absent for keyboard actions.",
+				"properties": {
+					"X": {
+						"type": "integer"
+					},
+					"Y": {
+						"type": "integer"
+					}
+				}
+			}
+		},
+		"required": [
+			"action",
+			"flushed"
+		]
+	}
+}

@@ -6,6 +6,7 @@ using System.IO;
 using System.Threading.Tasks;
 
 using G4.Recorders.Common.Domain.Models;
+using G4.Recorders.Common.Domain;
 using G4.Recorders.Sap.Domain.Middlewares;
 using G4.Recorders.Sap.Domain.Models;
 
@@ -27,7 +28,7 @@ namespace G4.Recorders.Sap.Domain.Hubs
     /// <param name="launcher">The launcher that starts SAP Logon when SAP GUI is not running.</param>
     public class SapRecorderHub(
         ISapRecorderRepository repository,
-        ISapCursorPositionProvider cursorPositionProvider,
+        IRecorderCursorPositionProvider cursorPositionProvider,
         SapRecordingStatusStore statusStore,
         ISapRecorderSettingsResolver settingsResolver,
         SapRecorderOptionsStore optionsStore,
@@ -36,6 +37,12 @@ namespace G4.Recorders.Sap.Domain.Hubs
         // Longest time a flush waits for the capture workers before reporting an incomplete drain.
         private static readonly TimeSpan FlushTimeout = TimeSpan.FromSeconds(3);
 
+        // Longest time a connecting or starting client waits for the capture to attach to SAP GUI.
+        private static readonly TimeSpan ReadyTimeout = TimeSpan.FromSeconds(3);
+
+        // Shared process state that lets a client wait for the capture pass that follows its change.
+        private readonly RecorderCaptureReadiness _readiness = RecorderCaptureReadiness.Instance;
+
         // Shared process state that starts and ends recording generations with the first and last client.
         private readonly RecorderConnectionState _connectionState = RecorderConnectionState.Instance;
 
@@ -43,7 +50,7 @@ namespace G4.Recorders.Sap.Domain.Hubs
         private readonly RecorderEventQueueState _queueState = RecorderEventQueueState.Instance;
 
         // Samples the physical cursor for current-position peeks.
-        private readonly ISapCursorPositionProvider _cursorPositionProvider = cursorPositionProvider;
+        private readonly IRecorderCursorPositionProvider _cursorPositionProvider = cursorPositionProvider;
 
         // Resolves SAP controls and their chains on the scripting thread.
         private readonly ISapRecorderRepository _repository = repository;
@@ -68,6 +75,10 @@ namespace G4.Recorders.Sap.Domain.Hubs
 
             // Start or join the current capture generation after the client can receive events.
             _connectionState.AddConnection();
+
+            // Hold the client's first hub call until the capture is attached to SAP GUI, so a SAP action performed
+            // right after the connection is recorded. The wait is bounded and never fails the connection.
+            await _readiness.WaitForPassAsync(timeout: ReadyTimeout, Context.ConnectionAborted).ConfigureAwait(false);
         }
 
         /// <inheritdoc />
@@ -102,8 +113,9 @@ namespace G4.Recorders.Sap.Domain.Hubs
         // Applies a client's values to the current recording: each value comes from the request, then the environment,
         // then appsettings.json. Invalid values, and values that differ from another client's request, are refused.
         // When SAP GUI is not running and a SAP Logon path resolved, SAP Logon is started and its process id returned.
+        // The call returns after the capture applied the values, so the client can act as soon as it has the answer.
         [HubMethodName(name: nameof(StartRecorder))]
-        public SapRecorderStartModel StartRecorder(SapRecorderParametersModel parameters)
+        public async Task<SapRecorderStartModel> StartRecorder(SapRecorderParametersModel parameters)
         {
             // Resolve the values; invalid stream names come back as a hub error.
             SapRecorderOptionsModel options;
@@ -125,16 +137,21 @@ namespace G4.Recorders.Sap.Domain.Hubs
             }
 
             // Make SAP GUI available; a missing executable or a SAP Logon without scripting is a hub error.
+            SapRecorderStartModel start;
             try
             {
                 var (processId, isLaunched) = _launcher.Start(options.SapLogon);
-
-                return new SapRecorderStartModel { IsLaunched = isLaunched, Options = options, ProcessId = processId };
+                start = new SapRecorderStartModel { IsLaunched = isLaunched, Options = options, ProcessId = processId };
             }
             catch (Exception exception) when (exception is FileNotFoundException or InvalidOperationException or TimeoutException)
             {
                 throw new HubException(exception.Message);
             }
+
+            // Wait for the capture to apply the new values, such as the streams and the scope, before answering.
+            await _readiness.WaitForPassAsync(timeout: ReadyTimeout, Context.ConnectionAborted).ConfigureAwait(false);
+
+            return start;
         }
 
         // Stops a SAP Logon that StartRecorder launched; returns false for other processes and ones that already exited.

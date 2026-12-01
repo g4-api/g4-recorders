@@ -1,5 +1,6 @@
 using CommandBridge;
 
+using G4.Recorders.Common.Domain;
 using G4.Recorders.Common.Domain.Extensions;
 using G4.Recorders.Common.Domain.Formatters;
 
@@ -22,6 +23,7 @@ using System.Text.Json.Serialization;
 
 using G4.Recorders.Uia.Domain;
 using G4.Recorders.Uia.Domain.Hubs;
+using G4.Recorders.Windows.Domain;
 using G4.Recorders.Uia.Domain.Middlewares;
 using G4.Recorders.Uia.Domain.Overlays;
 
@@ -227,11 +229,23 @@ var uiaIdentityAttributes = builder.Configuration
     .Get<string[]>();
 
 builder.Services.AddTransient<IUiaRecorderRepository>(provider => new UiaRecorderRepository(
-    cursorPositionProvider: provider.GetRequiredService<IUiaCursorPositionProvider>(),
+    cursorPositionProvider: provider.GetRequiredService<IRecorderCursorPositionProvider>(),
     identityAttributes: uiaIdentityAttributes));
 
-builder.Services.AddTransient<IRecorderMcpRepository, RecorderMcpRepository>();
-builder.Services.AddSingleton<IUiaCursorPositionProvider, UiaCursorPositionProvider>();
+// Expose the UIA repository through the shared recorder contract, and run recorder-side recordings from one
+// process-wide owner, because the recorder captures one desktop and has one event stream.
+builder.Services.AddTransient<IRecorderRepository<object>>(provider => provider.GetRequiredService<IUiaRecorderRepository>());
+builder.Services.AddSingleton<IRecorderRecordingRepository, RecorderRecordingRepository>();
+// Perform input through one process-wide owner, because presses on the one desktop must never interleave; the
+// device injects, and the queue lets an action return only after the recorder handled its events.
+builder.Services.AddSingleton<IRecorderInputDevice, WindowsInputDevice>();
+builder.Services.AddSingleton<IRecorderCaptureQueue, RecorderCaptureQueue>();
+builder.Services.AddSingleton<IRecorderInputRepository, RecorderInputRepository>();
+builder.Services.AddTransient<IRecorderMcpRepository>(provider => new RecorderMcpRepository(
+    repository: provider.GetRequiredService<IUiaRecorderRepository>(),
+    recordings: provider.GetRequiredService<IRecorderRecordingRepository>(),
+    input: provider.GetRequiredService<IRecorderInputRepository>()));
+builder.Services.AddSingleton<IRecorderCursorPositionProvider, WindowsCursorPositionProvider>();
 
 // Share one overlay settings owner and one overlay per process: the capture service feeds the overlay, and the
 // overlay windows live on their own UI thread for the process lifetime.

@@ -38,8 +38,8 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<!-- Embeds the fixed MCP tool catalog so RecorderMcpRepository can load it without touching disk at
-		     runtime, matching G4.Services.Domain.V4's own Resources.SystemTools convention. -->
+		<!-- Embeds the UIA-specific tools (grounding returns a UIA chain); the tools every recorder shares are
+		     embedded in G4.Recorders.Common.Domain and merged by RecorderToolCatalog. -->
 		<EmbeddedResource Include="Resources.SystemTools\**\*.*" />
 	</ItemGroup>
 
@@ -50,6 +50,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\G4.Recorders.Common.Domain\G4.Recorders.Common.Domain.csproj" />
+		<ProjectReference Include="..\G4.Recorders.Windows.Domain\G4.Recorders.Windows.Domain.csproj" />
 	</ItemGroup>
 
 </Project>

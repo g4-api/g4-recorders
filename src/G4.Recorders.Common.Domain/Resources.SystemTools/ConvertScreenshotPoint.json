@@ -1,7 +1,7 @@
 {
 	"name": "g4.ConvertScreenshotPoint",
 	"title": "Convert A Screenshot Point",
-	"description": "Converts one raw pixel selected on a g4.GetScreenshot image into source-image and physical desktop pixels using the recorder's deterministic image layout and current metrics. Supply only the copied one-based imageNumber, x, and y; the recorder owns dimensions, scaling, origin, DPI, and physical-coordinate conversion.",
+	"description": "Converts one raw pixel selected on a g4.GetScreenshot image into source-image and target-surface pixels (physical desktop pixels on a Windows recorder) using the recorder's deterministic image layout and current metrics. Supply only the copied one-based imageNumber, x, and y; the recorder owns dimensions, scaling, origin, DPI, and target-coordinate conversion.",
 	"inputSchema": {
 		"type": "object",
 		"properties": {

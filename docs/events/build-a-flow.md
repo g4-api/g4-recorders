@@ -107,13 +107,41 @@ Unknown event names pass through as element actions, so new extension plugins ke
 
 Android events also arrive with plugin names in `event`, and their chains run target first, so the builder converts them with the same Chromium rules (`NewJob`, `IsLaunchable`). `InvokeClick`, `InvokeLongClick` and `SendKeys` keep their locator, `InvokeScroll` gets the same argument as above, and `SwitchActivity` and `HideSoftKeyboard` carry an empty locator, so their rules have no `onElement`. The recorder's last job ends with `CloseBrowser`, which closes the Appium session on replay. The full list of names is in [Android events](android-events.md).
 
+## SAP events to plugins
+
+For a SAP recorder (`SapDriver`) the Hub starts the recorder with the `nativeSap` stream only, and reads only the
+`nativeSap` slot of each message. SAP events arrive with plugin names in `event`, and their chains run root first
+with the SAP control flagged as the trigger. One event becomes one rule on the control's locator (`NewSapRule`).
+
+| Event | Plugin argument | `onElement` |
+| --- | --- | --- |
+| `SendKeys` | `{{$ --Keys:<text>}}`, or an empty argument for an emptied field | Yes |
+| `InvokeClick` | none | Yes |
+| `SendSapVirtualKey` | `{{$ --Key:<key>}}` | Yes, the window |
+| `InvokeSapMethod` | `{{$ --Method:<method> --Arguments:<JSON array>}}`; a method without arguments has no `--Arguments` | Yes |
+| `SetSapProperty` | `{{$ --Name:<name> --Value:<JSON value>}}` | Yes |
+| Any other name | none | Yes |
+
+`Arguments` and `Value` are compact JSON, so each value keeps its type. A JSON text that holds `{{$`, or whitespace
+followed by `--` and a name character, is written as Base64 with the `--Base64` switch. A value the recorder redacted
+arrives as `***` and is written as it is. The recorder's last job ends with `CloseBrowser`, which closes the SAP
+driver session on replay.
+
+`SendSapVirtualKey`, `InvokeSapMethod` and `SetSapProperty` are SAP plugins of the G4 plugins package and run on the
+SAP driver only. A rule is named after its SAP control; a rule on an unnamed control, such as a password field,
+carries no element name.
+
+A SAP recorder records in `standard` mode only. The `user32` stream is not read by the Hub.
+
+Some SAP controls and windows raise no event, so their actions are missing from the flow. See [the limits of SAP recording](sap-message.md#limits).
+
 ## Think time
 
 When think time is on, the builder adds a `WaitFlow` action between two rules when the gap between their timestamps is larger than the minimum. The wait is the gap, capped at the maximum, in the argument `{{$ --Timeout:<ms>}}`, with the display name "Think Time (<seconds> seconds)" (`NewTimedRules`). The Hub refuses think-time values that are negative or where the maximum is below the minimum (`RecordingsRepository.cs`).
 
 ## What is not mapped
 
-- SAP recorders. The Hub accepts only `AndroidDriver`, `ChromeDriver` and `UiaDriver`, and the builder has no code for the `user32` and `nativeSap` streams (a search for `nativeSap` in the Hub `Recordings` folder finds nothing). A SAP recording has to be consumed from the hub directly. See [SAP messages](sap-message.md).
+- The `user32` stream of the SAP recorder. The Hub builds SAP flows from the `nativeSap` stream only. A client that needs the `user32` stream consumes it from the recorder's hub directly. See [SAP messages](sap-message.md).
 - Pre and post scripts. The Hub refuses them with "Pre/post scripts are deferred to a later layer; disable their flags." (`RecordingsRepository.cs`).
 
 ## Next
