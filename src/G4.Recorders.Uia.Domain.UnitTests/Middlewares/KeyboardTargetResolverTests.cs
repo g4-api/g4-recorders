@@ -398,6 +398,12 @@ namespace G4.Recorders.Uia.Domain.UnitTests.Middlewares
                 throw new InvalidOperationException("Pointer movement is not part of keyboard target tests.");
             }
 
+            public RecorderCapabilitiesModel GetCapabilities()
+            {
+                // Capabilities are not part of these tests; an empty report keeps the fake a complete repository.
+                return new RecorderCapabilitiesModel();
+            }
+
             public UiaChainModel GetElementChain()
             {
                 // Count focused lookups so paired and repeated transitions prove they avoid extra UIA work.

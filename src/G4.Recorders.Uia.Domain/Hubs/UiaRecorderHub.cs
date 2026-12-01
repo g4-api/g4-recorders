@@ -4,6 +4,7 @@ using System;
 using System.Threading.Tasks;
 
 using G4.Recorders.Common.Domain.Models;
+using G4.Recorders.Common.Domain;
 using G4.Recorders.Uia.Domain.Overlays;
 
 namespace G4.Recorders.Uia.Domain.Hubs
@@ -15,7 +16,7 @@ namespace G4.Recorders.Uia.Domain.Hubs
     /// </summary>
     public class UiaRecorderHub(
         IUiaRecorderRepository repository,
-        IUiaCursorPositionProvider cursorPositionProvider,
+        IRecorderCursorPositionProvider cursorPositionProvider,
         RecorderOverlaySettingsProvider overlaySettingsProvider) : Hub
     {
         // Longest time a flush waits for the capture worker before reporting an incomplete drain.
@@ -31,7 +32,7 @@ namespace G4.Recorders.Uia.Domain.Hubs
         private readonly IUiaRecorderRepository _repository = repository;
 
         // Provider used to sample the physical cursor for current-position hub requests.
-        private readonly IUiaCursorPositionProvider _cursorPositionProvider = cursorPositionProvider;
+        private readonly IRecorderCursorPositionProvider _cursorPositionProvider = cursorPositionProvider;
 
         // Owns the overlay settings; a client overrides them at runtime and the last disconnect drops the override.
         private readonly RecorderOverlaySettingsProvider _overlaySettingsProvider = overlaySettingsProvider;

@@ -1,4 +1,5 @@
 using G4.Recorders.Common.Domain.Models;
+using G4.Recorders.Common.Domain;
 using G4.Recorders.Sap.Domain;
 using G4.Recorders.Sap.Domain.Middlewares;
 using G4.Recorders.Sap.Domain.Models;
@@ -21,7 +22,7 @@ namespace G4.Recorders.Sap.Controllers
         "focus, grounding) the UIA recorder offers, the recording status, and SAP Logon start and stop.")]
     public class RecorderController(
         ISapRecorderRepository repository,
-        ISapCursorPositionProvider cursorPositionProvider,
+        IRecorderCursorPositionProvider cursorPositionProvider,
         SapRecordingStatusStore statusStore,
         ISapRecorderSettingsResolver settingsResolver,
         ISapLogonLauncher launcher) : ControllerBase

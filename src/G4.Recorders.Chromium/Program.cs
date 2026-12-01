@@ -1,6 +1,8 @@
 using G4.Recorders.Chromium.Domain;
 using G4.Recorders.Chromium.Domain.Hubs;
 using G4.Recorders.Chromium.Domain.Middlewares;
+using G4.Recorders.Common.Domain;
+using G4.Recorders.Common.Domain.Models;
 
 using CommandBridge;
 
@@ -220,6 +222,35 @@ builder.Services.AddSingleton<IChromiumEventCaptureService, ChromiumEventCapture
 // Register the domain aggregate as a transient facade over the launcher and repository, so
 // consumers inject a single IChromiumRecorderDomain instead of each service individually.
 builder.Services.AddTransient<IChromiumRecorderDomain, ChromiumRecorderDomain>();
+
+// Serve the shared recorder contract over the recorder's own repository. Element resolution goes through
+// the recorder extension; the screen and input tools are listed, and answer "not implemented" until they are solved on
+// a browser page. The capabilities report names them.
+builder.Services.AddSingleton<IRecorderRepository<object>>(provider =>
+{
+    var repository = provider.GetRequiredService<IChromiumRecorderRepository>();
+
+    return new RecorderRepositoryAdapter(primitives: repository, options: new RecorderRepositoryAdapter.Options
+    {
+        CoordinateSpace = RecorderCoordinateSpaces.ViewportCssPixels,
+        GetElementChainAsync = async (request, token) =>
+            await repository.GetElementChainAsync(request, token).ConfigureAwait(false),
+        Kind = "chromium",
+        NotImplementedTools = [.. RecorderToolNames.Screen, .. RecorderToolNames.Input, RecorderToolNames.ResolveGroundedElement],
+        ResolveGroundedElementAsync = async (x, y, skipOffset, token) =>
+            await repository.ResolveGroundedElementAsync(x, y, skipOffset, token).ConfigureAwait(false),
+        Surface = RecorderSurfaces.BrowserViewport
+    });
+});
+
+// Run recorder-side recordings from one process-wide owner, because the recorder has one event stream.
+builder.Services.AddSingleton<IRecorderRecordingRepository, RecorderRecordingRepository>();
+builder.Services.AddSingleton<IRecorderInputRepository>(_ => new NotImplementedRecorderInputRepository(kind: "chromium"));
+builder.Services.AddTransient<IRecorderMcpRepository>(provider => new ContractRecorderMcpRepository(
+    repository: provider.GetRequiredService<IRecorderRepository<object>>(),
+    recordings: provider.GetRequiredService<IRecorderRecordingRepository>(),
+    input: provider.GetRequiredService<IRecorderInputRepository>(),
+    serverName: "g4-recorders-chromium-mcp"));
 #endregion
 
 #region *** Configuration ***

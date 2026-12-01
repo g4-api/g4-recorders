@@ -51,11 +51,6 @@ namespace G4.Recorders.Sap.Domain.Native
         internal const int WhMouseLowLevel = 14;
 
         /// <summary>
-        /// Restores a minimized window in <see cref="ShowWindow"/>.
-        /// </summary>
-        internal const int SwRestore = 9;
-
-        /// <summary>
         /// Posts a quit request to a thread's message loop.
         /// </summary>
         internal const uint WmQuit = 0x0012;
@@ -103,13 +98,6 @@ namespace G4.Recorders.Sap.Domain.Native
         /// </summary>
         [LibraryImport("user32.dll")]
         internal static partial short GetAsyncKeyState(int virtualKey);
-
-        /// <summary>
-        /// Reads the cursor position in physical screen coordinates for a per-monitor DPI aware process.
-        /// </summary>
-        [LibraryImport("user32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool GetCursorPos(out Point point);
 
         /// <summary>
         /// Gets the window that currently receives keyboard input.
@@ -216,34 +204,6 @@ namespace G4.Recorders.Sap.Domain.Native
         /// </summary>
         [LibraryImport("user32.dll")]
         internal static partial IntPtr WindowFromPoint(Point point);
-
-        /// <summary>
-        /// Tests whether a window is minimized.
-        /// </summary>
-        [LibraryImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool IsIconic(IntPtr window);
-
-        /// <summary>
-        /// Asks Windows to bring a window to the foreground; Windows may refuse, so callers verify the outcome.
-        /// </summary>
-        [LibraryImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool SetForegroundWindow(IntPtr window);
-
-        /// <summary>
-        /// Moves the cursor to physical screen coordinates.
-        /// </summary>
-        [LibraryImport("user32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool SetPhysicalCursorPos(int x, int y);
-
-        /// <summary>
-        /// Changes a window's show state, such as restoring it from minimized.
-        /// </summary>
-        [LibraryImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool ShowWindow(IntPtr window, int command);
 
         /// <summary>
         /// Gets the thread identifier of the calling thread, which <see cref="PostThreadMessage"/> addresses.

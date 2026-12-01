@@ -1,0 +1,62 @@
+{
+	"name": "g4.InvokePointerDrag",
+	"title": "Drag The Pointer",
+	"description": "Presses the left button at one point of the recorder's target surface, moves the pointer in steps, and releases the button at another point. Use it to drag and drop, to move a slider, or to select a range.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {
+			"fromX": {
+				"type": "integer",
+				"description": "The horizontal target-surface coordinate, as g4.ConvertScreenshotPoint returns it, where the button is pressed."
+			},
+			"fromY": {
+				"type": "integer",
+				"description": "The vertical target-surface coordinate, as g4.ConvertScreenshotPoint returns it, where the button is pressed."
+			},
+			"toX": {
+				"type": "integer",
+				"description": "The horizontal target-surface coordinate, as g4.ConvertScreenshotPoint returns it, where the button is released."
+			},
+			"toY": {
+				"type": "integer",
+				"description": "The vertical target-surface coordinate, as g4.ConvertScreenshotPoint returns it, where the button is released."
+			}
+		},
+		"required": [
+			"fromX",
+			"fromY",
+			"toX",
+			"toY"
+		],
+		"additionalProperties": false
+	},
+	"outputSchema": {
+		"type": "object",
+		"properties": {
+			"action": {
+				"type": "string",
+				"description": "The action that was performed."
+			},
+			"flushed": {
+				"type": "boolean",
+				"description": "True when the recorder handled the events of the action before the call returned."
+			},
+			"point": {
+				"type": "object",
+				"description": "Where the pointer was left. Absent for keyboard actions.",
+				"properties": {
+					"X": {
+						"type": "integer"
+					},
+					"Y": {
+						"type": "integer"
+					}
+				}
+			}
+		},
+		"required": [
+			"action",
+			"flushed"
+		]
+	}
+}

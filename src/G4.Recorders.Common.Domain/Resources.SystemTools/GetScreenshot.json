@@ -1,13 +1,13 @@
 {
 	"name": "g4.GetScreenshot",
-	"title": "Capture The Virtual Desktop",
-	"description": "Captures the virtual desktop once and returns an overview followed by native-resolution detail images. Each image is immediately preceded by metadata containing its one-based imageNumber. g4.ConvertScreenshotPoint owns all coordinate conversion; callers copy imageNumber and select a pixel but never calculate or supply geometry, scaling, origin, DPI, or physical coordinates.",
+	"title": "Capture The Target Surface",
+	"description": "Captures the recorder's target surface once (the whole virtual desktop on a Windows recorder) and returns an overview followed by native-resolution detail images. Each image is immediately preceded by metadata containing its one-based imageNumber. g4.ConvertScreenshotPoint owns all coordinate conversion; callers copy imageNumber and select a pixel but never calculate or supply geometry, scaling, origin, DPI, or target coordinates.",
 	"inputSchema": {
 		"type": "object",
 		"properties": {
 			"metricsOnly": {
 				"type": "boolean",
-				"description": "When true, skips the pixel capture and returns only virtual-desktop bounds."
+				"description": "When true, skips the pixel capture and returns only the target surface's bounds."
 			}
 		}
 	},
@@ -24,11 +24,11 @@
 			},
 			"originX": {
 				"type": "integer",
-				"description": "Captured virtual-desktop horizontal origin. Informational only; callers must not use it for conversion."
+				"description": "Horizontal origin of the captured target surface. Informational only; callers must not use it for conversion."
 			},
 			"originY": {
 				"type": "integer",
-				"description": "Captured virtual-desktop vertical origin. Informational only; callers must not use it for conversion."
+				"description": "Vertical origin of the captured target surface. Informational only; callers must not use it for conversion."
 			},
 			"mimeType": {
 				"type": "string",

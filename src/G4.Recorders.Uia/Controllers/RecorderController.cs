@@ -1,4 +1,5 @@
 using G4.Recorders.Common.Domain.Models;
+using G4.Recorders.Common.Domain;
 using G4.Recorders.Uia.Domain;
 using G4.Recorders.Uia.Domain.Overlays;
 
@@ -17,7 +18,7 @@ namespace G4.Recorders.Uia.Controllers
     [SwaggerTag(description: "Utilities for peeking UI Automation elements and returning ancestor chains for debugging and inspection.")]
     public class RecorderController(
         IUiaRecorderRepository repository,
-        IUiaCursorPositionProvider cursorPositionProvider,
+        IRecorderCursorPositionProvider cursorPositionProvider,
         RecorderOverlaySettingsProvider overlaySettingsProvider) : ControllerBase
     {
         [HttpGet("assertions")]

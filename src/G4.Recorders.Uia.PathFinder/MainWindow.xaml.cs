@@ -16,6 +16,7 @@ using System.Xml.Linq;
 
 using G4.Recorders.Uia.Domain;
 using G4.Recorders.Uia.PathFinder.Models;
+using G4.Recorders.Windows.Domain;
 
 using UIAutomationClient;
 
@@ -26,7 +27,7 @@ namespace G4.Recorders.Uia.PathFinder
     /// </summary>
     public partial class MainWindow : Window
     {
-        private readonly UiaRecorderRepository _domain = new(cursorPositionProvider: new UiaCursorPositionProvider());
+        private readonly UiaRecorderRepository _domain = new(cursorPositionProvider: new WindowsCursorPositionProvider());
 
         // Indicates whether the tracking is currently running.
         private bool _isRunning;

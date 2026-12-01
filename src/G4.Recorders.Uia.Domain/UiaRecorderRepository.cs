@@ -1,20 +1,17 @@
+using G4.Recorders.Common.Domain;
 using G4.Recorders.Common.Domain.Models;
 
 using G4.Recorders.Uia.Domain.Extensions;
 using G4.Recorders.Uia.Domain.Middlewares;
 using G4.Recorders.Uia.Domain.Models;
+using G4.Recorders.Windows.Domain;
 
 using UIAutomationClient;
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.Drawing;
-using System.Drawing.Imaging;
-using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
 
 namespace G4.Recorders.Uia.Domain
 {
@@ -32,12 +29,12 @@ namespace G4.Recorders.Uia.Domain
     /// <c>G4:Uia:IdentityAttributes</c> configuration. A null or empty value applies the extension defaults.
     /// </param>
     public class UiaRecorderRepository(
-        IUiaCursorPositionProvider cursorPositionProvider,
+        IRecorderCursorPositionProvider cursorPositionProvider,
         IReadOnlyList<string> identityAttributes) : IUiaRecorderRepository
     {
         #region *** Constants    ***
-        // Restores a minimized window before a foreground-focus attempt, matching Win32's SW_RESTORE value.
-        private const int ShowWindowRestore = 9;
+        // Names this recorder family in its capabilities report; matches the family segment of its routes.
+        private const string RecorderKind = "uia";
 
         // Bound each cross-process UIA provider request. The platform default is long enough for an MCP caller to
         // time out first, leaving the server request apparently frozen when an application provider is unresponsive.
@@ -47,7 +44,7 @@ namespace G4.Recorders.Uia.Domain
 
         #region *** Fields       ***
         // Reads the settled physical cursor position after MovePointer, shared with the current-pointer peek path.
-        private readonly IUiaCursorPositionProvider _cursorPositionProvider = cursorPositionProvider;
+        private readonly IRecorderCursorPositionProvider _cursorPositionProvider = cursorPositionProvider;
 
         // The ordered identity attributes used to build UIA locators; null lets the extension apply its defaults.
         private readonly IReadOnlyList<string> _identityAttributes = identityAttributes;
@@ -62,60 +59,45 @@ namespace G4.Recorders.Uia.Domain
         /// physical-cursor P/Invoke this repository's own current-pointer peek path already depends on instead of
         /// duplicating it.
         /// </param>
-        public UiaRecorderRepository(IUiaCursorPositionProvider cursorPositionProvider)
+        public UiaRecorderRepository(IRecorderCursorPositionProvider cursorPositionProvider)
             : this(cursorPositionProvider, identityAttributes: null)
         { }
         #endregion
 
         #region *** Methods      ***
         /// <inheritdoc />
+        public RecorderCapabilitiesModel GetCapabilities()
+        {
+            // Report the tools from the same catalog the MCP endpoint serves, so the two never disagree.
+            var tools = RecorderToolCatalog
+                .GetTools(recorderAssembly: typeof(UiaRecorderRepository).Assembly)
+                .Keys
+                .OrderBy(toolName => toolName, StringComparer.Ordinal)
+                .ToArray();
+
+            return new RecorderCapabilitiesModel
+            {
+                CoordinateSpace = RecorderCoordinateSpaces.PhysicalDesktopDevicePixels,
+                Kind = RecorderKind,
+                OperatingSystem = RuntimeInformation.OSDescription,
+                Recording = true,
+                Surface = RecorderSurfaces.Desktop,
+                Tools = tools
+            };
+        }
+
+        /// <inheritdoc />
         public RecorderScreenshotModel GetScreenshot(bool metricsOnly)
         {
-            // The executable declares PerMonitorV2 awareness in its process manifest. DPI awareness must be fixed
-            // before any UI is created; changing it lazily here is too late and its failure could silently leave
-            // SystemInformation.VirtualScreen in a virtualized coordinate space.
-            var virtualScreen = SystemInformation.VirtualScreen;
-            var screenshot = new RecorderScreenshotModel
-            {
-                Height = virtualScreen.Height,
-                MimeType = "image/png",
-                OriginX = virtualScreen.X,
-                OriginY = virtualScreen.Y,
-                Width = virtualScreen.Width
-            };
-
-            // Skip the actual pixel capture entirely when the caller only needs coordinate-space metrics.
-            if (metricsOnly)
-            {
-                return screenshot;
-            }
-
-            // Capture the full virtual desktop into an in-memory bitmap sized to its reported bounds, disposing the
-            // bitmap and graphics context as soon as the pixels are encoded.
-            using var bitmap = new Bitmap(width: virtualScreen.Width, height: virtualScreen.Height, format: PixelFormat.Format32bppArgb);
-            using var graphics = Graphics.FromImage(bitmap);
-
-            graphics.CopyFromScreen(
-                sourceX: virtualScreen.X,
-                sourceY: virtualScreen.Y,
-                destinationX: 0,
-                destinationY: 0,
-                blockRegionSize: virtualScreen.Size);
-
-            // Encode losslessly and inline as base64, because a remote caller cannot reach a path on this
-            // recorder's own disk the way a local script could.
-            using var pngStream = new MemoryStream();
-            bitmap.Save(stream: pngStream, format: ImageFormat.Png);
-            screenshot.ImageBase64 = Convert.ToBase64String(pngStream.ToArray());
-
-            return screenshot;
+            // Capture through the shared Windows implementation, so every Windows recorder returns the same space.
+            return WindowsDesktop.GetScreenshot(metricsOnly);
         }
 
         /// <inheritdoc />
         public RecorderPointModel MovePointer(int x, int y)
         {
             // Move the physical cursor so downstream hover-based UIA state reflects the requested screen position.
-            SetPhysicalCursorPos(x, y);
+            WindowsDesktop.SetCursorPosition(x, y);
 
             // Read the settled position back through the existing cursor provider rather than duplicating its
             // physical-cursor P/Invoke declaration; fall back to the requested point if the read-back fails.
@@ -227,99 +209,9 @@ namespace G4.Recorders.Uia.Domain
         /// <inheritdoc />
         public RecorderWindowFocusModel SetWindowFocus(string windowTitle, string processName)
         {
-            // Require at least one identifier before touching any process or window handle.
-            var hasWindowTitle = !string.IsNullOrWhiteSpace(windowTitle);
-            var hasProcessName = !string.IsNullOrWhiteSpace(processName);
-
-            if (!hasWindowTitle && !hasProcessName)
-            {
-                var message = "SetWindowFocus requires windowTitle and/or processName.";
-                throw new ArgumentException(message, nameof(windowTitle));
-            }
-
-            // Restrict candidates to processes exposing a real top-level window before applying caller filters.
-            var candidateProcesses = Process
-                .GetProcesses()
-                .Where(process => process.MainWindowHandle != IntPtr.Zero);
-
-            // Apply each supplied identifier independently so an omitted one never narrows the candidate set.
-            if (hasWindowTitle)
-            {
-                candidateProcesses = candidateProcesses.Where(process =>
-                    process.MainWindowTitle.Contains(windowTitle, StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (hasProcessName)
-            {
-                candidateProcesses = candidateProcesses.Where(process =>
-                    string.Equals(process.ProcessName, processName, StringComparison.Ordinal));
-            }
-
-            var matchedProcesses = candidateProcesses.ToArray();
-
-            // Treat zero or more than one match as "not found" rather than guessing which process the caller meant -
-            // this mirrors the same packaged/UWP dual-process ambiguity already handled on the client-side guard.
-            if (matchedProcesses.Length != 1)
-            {
-                return new RecorderWindowFocusModel();
-            }
-
-            var targetProcess = matchedProcesses[0];
-            var isFocused = false;
-
-            // Attempt the restore-and-focus sequence defensively because the target process can exit between
-            // resolution and this point.
-            try
-            {
-                if (IsIconic(windowHandle: targetProcess.MainWindowHandle))
-                {
-                    ShowWindow(windowHandle: targetProcess.MainWindowHandle, commandShow: ShowWindowRestore);
-                }
-
-                SetForegroundWindow(windowHandle: targetProcess.MainWindowHandle);
-
-                // Verify independently rather than trusting SetForegroundWindow's own return value, because Windows
-                // can silently deny a foreground-focus request depending on which process currently owns it.
-                isFocused = GetForegroundWindow() == targetProcess.MainWindowHandle;
-            }
-            catch (Exception)
-            {
-                isFocused = false;
-            }
-
-            return new RecorderWindowFocusModel
-            {
-                Found = true,
-                Focused = isFocused,
-                ProcessId = targetProcess.Id,
-                ProcessName = targetProcess.ProcessName,
-                WindowTitle = targetProcess.MainWindowTitle
-            };
+            // Focus through the shared Windows implementation, so every Windows recorder matches and verifies alike.
+            return WindowsDesktop.SetWindowFocus(windowTitle, processName);
         }
-
-        // Imports the Windows foreground-window query used to verify a focus attempt independently of
-        // SetForegroundWindow's own, sometimes-unreliable, return value.
-        [DllImport("user32.dll")]
-        private static extern IntPtr GetForegroundWindow();
-
-        // Imports the Windows minimized-state query consulted before a focus attempt restores the target window.
-        [DllImport("user32.dll")]
-        private static extern bool IsIconic(IntPtr windowHandle);
-
-        // Imports the Windows foreground-focus request used by SetWindowFocus. Windows can silently deny this
-        // depending on which process currently owns the foreground lock, which is why the caller verifies the
-        // outcome through GetForegroundWindow rather than this call's own return value.
-        [DllImport("user32.dll")]
-        private static extern bool SetForegroundWindow(IntPtr windowHandle);
-
-        // Imports the Windows physical-cursor placement API used by MovePointer. Physical, not DPI-virtualized,
-        // coordinates keep this consistent with IUiaCursorPositionProvider's own GetPhysicalCursorPos convention.
-        [DllImport("user32.dll")]
-        private static extern bool SetPhysicalCursorPos(int x, int y);
-
-        // Imports the Windows window-state command used to restore a minimized window before it is focused.
-        [DllImport("user32.dll")]
-        private static extern bool ShowWindow(IntPtr windowHandle, int commandShow);
         #endregion
     }
 }

@@ -1,3 +1,4 @@
+using G4.Recorders.Common.Domain;
 using G4.Recorders.Common.Domain.Models.Mcp;
 
 using G4.Recorders.Uia.Domain;
@@ -93,20 +94,31 @@ namespace G4.Recorders.Uia.Controllers
             type: typeof(object),
             contentTypes: MediaTypeNames.Application.Json)]
         #endregion
-        public IActionResult Post(
+        public async Task<IActionResult> Post(
             [FromBody, Required]
             [SwaggerParameter(description: "The JSON-RPC request payload: method (initialize/tools list/tools " +
                 "call/initialized notification), id, and params.")]
-            McpRequestModel mcpRequest)
+            McpRequestModel mcpRequest,
+            CancellationToken token)
         {
-            // Dispatch based on the JSON-RPC method, matching the same switch shape already used by
-            // G4.Services' own McpController for this exact protocol.
+            // Run a tool call without blocking the request thread; stopping a recording waits for the recorder
+            // to deliver its last events.
+            if (mcpRequest.Method == "tools/call")
+            {
+                var response = await repository
+                    .CallToolAsync(mcpRequest.Parameters, mcpRequest.Id, cancellationToken: token)
+                    .ConfigureAwait(false);
+
+                return Ok(response);
+            }
+
+            // Dispatch the remaining JSON-RPC methods, matching the switch shape G4.Services' own McpController
+            // uses for this protocol.
             return mcpRequest.Method switch
             {
                 "initialize" => Ok(repository.Initialize(mcpRequest.Id)),
                 "notifications/initialized" => Accepted(),
                 "tools/list" => Ok(repository.FindTools(mcpRequest.Id)),
-                "tools/call" => Ok(repository.CallTool(mcpRequest.Parameters, mcpRequest.Id)),
                 _ => BadRequest(new { error = $"Unknown method '{mcpRequest.Method}'" })
             };
         }

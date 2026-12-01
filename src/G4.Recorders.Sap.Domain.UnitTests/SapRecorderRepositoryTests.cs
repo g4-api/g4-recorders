@@ -3,6 +3,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 
 using G4.Recorders.Sap.Domain.UnitTests.Support;
+using G4.Recorders.Windows.Domain;
 
 namespace G4.Recorders.Sap.Domain.UnitTests
 {
@@ -16,7 +17,7 @@ namespace G4.Recorders.Sap.Domain.UnitTests
         public void SetWindowFocusWithoutIdentifierTest()
         {
             // Arrange: a repository over a fake host.
-            var repository = new SapRecorderRepository(new FakeScriptingHost(), new SapCursorPositionProvider());
+            var repository = new SapRecorderRepository(new FakeScriptingHost(), new WindowsCursorPositionProvider());
 
             // Act and assert: the request is refused.
             Assert.ThrowsExactly<ArgumentException>(() => repository.SetWindowFocus(windowTitle: " ", processName: null));
@@ -26,7 +27,7 @@ namespace G4.Recorders.Sap.Domain.UnitTests
         public void SetWindowFocusNotFoundTest()
         {
             // Arrange: a repository over a fake host.
-            var repository = new SapRecorderRepository(new FakeScriptingHost(), new SapCursorPositionProvider());
+            var repository = new SapRecorderRepository(new FakeScriptingHost(), new WindowsCursorPositionProvider());
 
             // Act: look for a process that does not exist.
             var result = repository.SetWindowFocus(windowTitle: null, processName: $"g4-missing-{Guid.NewGuid():N}");
@@ -40,7 +41,7 @@ namespace G4.Recorders.Sap.Domain.UnitTests
         public void GetScreenshotMetricsOnlyTest()
         {
             // Arrange: a repository over a fake host.
-            var repository = new SapRecorderRepository(new FakeScriptingHost(), new SapCursorPositionProvider());
+            var repository = new SapRecorderRepository(new FakeScriptingHost(), new WindowsCursorPositionProvider());
 
             // Act: read the metrics.
             var screenshot = repository.GetScreenshot(metricsOnly: true);
@@ -55,7 +56,7 @@ namespace G4.Recorders.Sap.Domain.UnitTests
         public void GetElementChainUnavailableTest()
         {
             // Arrange: a host without SAP GUI.
-            var repository = new SapRecorderRepository(new FakeScriptingHost(), new SapCursorPositionProvider());
+            var repository = new SapRecorderRepository(new FakeScriptingHost(), new WindowsCursorPositionProvider());
 
             // Act and assert: both peek forms report the unavailable SAP GUI.
             Assert.ThrowsExactly<InvalidOperationException>(() => repository.GetElementChain());
