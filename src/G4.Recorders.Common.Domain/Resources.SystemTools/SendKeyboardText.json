@@ -1,0 +1,48 @@
+{
+	"name": "g4.SendKeyboardText",
+	"title": "Type Text",
+	"description": "Types text on the recorder's target surface as real key presses on the active keyboard layout, so an open recording captures it. A line break types Enter and a tab types Tab. When the active layout has no key for a character, nothing is typed and the call fails with the characters it could not type. The text reaches the window that has the input focus, so focus the target first.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {
+			"text": {
+				"type": "string",
+				"minLength": 1,
+				"description": "The text to type."
+			}
+		},
+		"required": [
+			"text"
+		],
+		"additionalProperties": false
+	},
+	"outputSchema": {
+		"type": "object",
+		"properties": {
+			"action": {
+				"type": "string",
+				"description": "The action that was performed."
+			},
+			"flushed": {
+				"type": "boolean",
+				"description": "True when the recorder handled the events of the action before the call returned."
+			},
+			"point": {
+				"type": "object",
+				"description": "Where the pointer was left. Absent for keyboard actions.",
+				"properties": {
+					"X": {
+						"type": "integer"
+					},
+					"Y": {
+						"type": "integer"
+					}
+				}
+			}
+		},
+		"required": [
+			"action",
+			"flushed"
+		]
+	}
+}

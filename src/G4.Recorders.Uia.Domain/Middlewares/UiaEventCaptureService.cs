@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 
 using G4.Recorders.Uia.Domain.Hubs;
 using G4.Recorders.Uia.Domain.Models;
+using G4.Recorders.Uia.Domain.Overlays;
 
 using UIAutomationClient;
 
@@ -214,9 +215,15 @@ namespace G4.Recorders.Uia.Domain.Middlewares
         // Resolver that preserves the press-time UIA target for each mouse button.
         private readonly MouseTargetResolver _mouseTargetResolver;
 
-        // Delegate reference for the low-level mouse hook callback.  
+        // Delegate reference for the low-level mouse hook callback.
         // Must be kept alive to prevent garbage collection while the hook is active.
         private HookProcess _mouseCallback;
+
+        // The on-screen frame, assertion chip and builder, fed from hover snapshots and input hooks.
+        private readonly IRecorderOverlay _overlay;
+
+        // Drops input on the recorder's own windows, with the release of every dropped press; hook thread only.
+        private readonly OverlayInputFilter _overlayInputFilter = new();
 
         // Atomically published pre-click target cache consumed by mouse-down callbacks.
         private readonly MouseTargetSnapshotStore _mouseTargetSnapshotStore = new(
@@ -241,17 +248,23 @@ namespace G4.Recorders.Uia.Domain.Middlewares
         /// <param name="hub">The SignalR hub context used to broadcast resolved UI events to connected clients.</param>
         /// <param name="logger">The logger used to record diagnostic, debug, and error information.</param>
         /// <param name="repository">The data repository responsible for persisting or enriching captured UI event data.</param>
+        /// <param name="overlay">The on-screen overlay that frames the target and raises recorded assertions.</param>
         public UiaEventCaptureService(
             IHubContext<UiaRecorderHub> hub,
             ILogger<UiaEventCaptureService> logger,
-            IUiaRecorderRepository repository)
+            IUiaRecorderRepository repository,
+            IRecorderOverlay overlay)
         {
             // Validate and assign constructor dependencies.
             _hub = hub ?? throw new ArgumentNullException(nameof(hub));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _repository = repository ?? throw new ArgumentNullException(nameof(repository));
+            _overlay = overlay ?? throw new ArgumentNullException(nameof(overlay));
             _keyboardTargetResolver = new KeyboardTargetResolver(repository);
             _mouseTargetResolver = new MouseTargetResolver(repository);
+
+            // Queue every assertion and wait the user adds behind the input already captured, so the step order holds.
+            _overlay.StepAdded += AddStepEvent;
 
             // Create a new CancellationTokenSource to control background worker lifetime.
             // This token will be used to cooperatively stop the event listener when the service shuts down.
@@ -369,6 +382,18 @@ namespace G4.Recorders.Uia.Domain.Middlewares
         {
             // Extract keyboard event details from the pointer.
             var key = Marshal.PtrToStructure<KeyboardHook>(lParam);
+            var isKeyDown = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
+            var isKeyUp = wParam == WM_KEYUP || wParam == WM_SYSKEYUP;
+
+            // Never record keys typed into the recorder's own builder, nor the release of such a key after the
+            // builder closed, so working on an assertion leaves no trace in the recording.
+            var isOwnKey = nCode >= 0 &&
+                (isKeyDown || isKeyUp) &&
+                _overlayInputFilter.TestKey(key.vkCode, isKeyDown, isOwn: _overlay.TestOwnForeground());
+            if (isOwnKey)
+            {
+                return CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+            }
 
             // Build a unified event record for the captured keyboard event.
             var eventRecord = EventRecord.ConvertFromKey(
@@ -386,14 +411,12 @@ namespace G4.Recorders.Uia.Domain.Middlewares
             // Attach the pre-press focus snapshot to key-down events. The hook runs before the key's
             // message is dispatched, so the snapshot still holds the element that had focus at the
             // physical press (for example Cancel), even when this key then closes the dialog. Only Down
-            // needs it; Up pairs to the retained Down target.
-            var isKeyDown = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
-            var isKeyUp = wParam == WM_KEYUP || wParam == WM_SYSKEYUP;
-
+            // needs it; Up pairs to the retained Down target. A press also hides the assertion chip.
             if (isKeyDown)
             {
                 eventRecord.CapturedKeyboardTarget = _keyboardFocusSnapshotStore.Resolve(
                     eventRecord.SessionGenerationAtCapture);
+                _overlay.AddInput();
             }
 
             // Resolve text and shortcut modifiers now, while the captured modifier state still matches the
@@ -454,6 +477,21 @@ namespace G4.Recorders.Uia.Domain.Middlewares
             var mouse = Marshal.PtrToStructure<MouseHook>(lParam);
             var monotonicTimestamp = Stopwatch.GetTimestamp();
 
+            // Never record a click or a wheel turn on the recorder's own chip or builder, nor the release of a press
+            // that started there, so working on an assertion leaves no trace in the recording.
+            var isOwnPoint = _overlay.TestOwnPoint(mouse.pt.X, mouse.pt.Y);
+            var button = GetMouseButton(wParam);
+            var isOwnInput = button < 0
+                ? isOwnPoint
+                : _overlayInputFilter.TestButton(button, isDown: TestMouseButtonDown(wParam), isOwn: isOwnPoint);
+            if (isOwnInput)
+            {
+                return CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+            }
+
+            // Any recorded mouse input hides the assertion chip and restarts its wait.
+            _overlay.AddInput();
+
             // Build a unified event record for the captured mouse event.
             var eventRecord = EventRecord.ConvertFromMouse(
                 mouse,
@@ -495,6 +533,41 @@ namespace G4.Recorders.Uia.Domain.Middlewares
 
             // Continue the hook chain.
             return CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+        }
+
+        // Queues an assertion or a wait the user added in the overlay builder. It travels through the same queue as
+        // input, so it is broadcast after every click and key captured before it, and FlushRecorder counts it. The
+        // capture-time session state is stamped now, so a step added just before the client stops is still sent.
+        private void AddStepEvent(object sender, RecorderStepEventArgs e)
+        {
+            // Stamp the session state the step belongs to.
+            var eventRecord = new EventRecord
+            {
+                CaptureActiveAtCapture = _connectionState.CaptureActive,
+                EventType = EventType.Step,
+                SessionGenerationAtCapture = _connectionState.SessionGeneration,
+                Step = e.Event,
+                Timestamp = e.Event.Timestamp
+            };
+
+            // Count the event before it becomes visible to the worker so a flush never misses it, then wake the worker.
+            _queueState.AddEnqueued();
+            _eventsQueue.Enqueue(eventRecord);
+            _signal.Set();
+        }
+
+        // Broadcasts a queued assertion or wait event to every connected client, in the same envelope as input events.
+        // A step added while no client was connected is dropped, because nobody records it.
+        private void ResolveStepEvent(EventRecord eventRecord)
+        {
+            // Drop a step nobody was recording when it was added.
+            if (!eventRecord.CaptureActiveAtCapture || eventRecord.Step == null)
+            {
+                return;
+            }
+
+            // Broadcast the complete event in the shared envelope, unchanged, so clients map it themselves.
+            _hub.Clients.All.SendAsync(method: "ReceiveRecordingEvent", arg1: new { Value = eventRecord.Step });
         }
 
         // Publishes one coalesced pointer observation for background UIA resolution.
@@ -703,6 +776,9 @@ namespace G4.Recorders.Uia.Domain.Middlewares
 
             // Publish without a wall-clock lifetime because validity ends on focus or session transitions.
             _keyboardFocusSnapshotStore.Set(chain, sessionGeneration);
+
+            // Hand the same chain to the overlay, which frames it when the configured target follows focus.
+            _overlay.SetFocusTarget(chain);
         }
 
         // Resolves the display text for a keyboard event from the character it typed at capture time.
@@ -1259,6 +1335,16 @@ namespace G4.Recorders.Uia.Domain.Middlewares
             _ => $"msg=0x{wParam:X}"
         };
 
+        // Gets the button number of a mouse button message for the own-window filter: 0 left, 1 right, 2 middle, and
+        // -1 for a message that is not a button transition, such as the wheel.
+        private static int GetMouseButton(IntPtr wParam) => wParam switch
+        {
+            WM_LBUTTONDOWN or WM_LBUTTONUP => 0,
+            WM_RBUTTONDOWN or WM_RBUTTONUP => 1,
+            WM_MBUTTONDOWN or WM_MBUTTONUP => 2,
+            _ => -1
+        };
+
         // Tests whether a native mouse message begins a button transition that needs a pre-click target.
         private static bool TestMouseButtonDown(IntPtr message)
         {
@@ -1330,6 +1416,9 @@ namespace G4.Recorders.Uia.Domain.Middlewares
             // Clear session-owned state once the final recorder client disconnects.
             if (!_connectionState.CaptureActive)
             {
+                // Hide the frame, the chip and the builder, because nobody receives what they would record.
+                _overlay.Reset();
+
                 // Clear keyboard presses independently because they can precede hover-session initialization.
                 if (_lastKeyboardSessionGeneration != 0)
                 {
@@ -1388,6 +1477,14 @@ namespace G4.Recorders.Uia.Domain.Middlewares
             {
                 _lastHoverResolutionTimestamp = currentTimestamp;
                 _logger.LogDebug("Skipped hover target resolution because the physical cursor position was unavailable.");
+                return;
+            }
+
+            // Keep the previous target while the pointer is on the recorder's own chip or builder, so they never
+            // become a recorded target and the frame stays on the element being asserted.
+            if (_overlay.TestOwnPoint(pointBeforeResolution.X, pointBeforeResolution.Y))
+            {
+                _lastHoverResolutionTimestamp = currentTimestamp;
                 return;
             }
 
@@ -1476,6 +1573,9 @@ namespace G4.Recorders.Uia.Domain.Middlewares
                 X = pointBeforeResolution.X,
                 Y = pointBeforeResolution.Y
             });
+
+            // Hand the same chain to the overlay, so the frame and the chip follow exactly what a click would record.
+            _overlay.SetHoverTarget(chain);
         }
 
         // Converts monotonic timestamp units to elapsed milliseconds without using wall-clock time.
@@ -1517,6 +1617,10 @@ namespace G4.Recorders.Uia.Domain.Middlewares
                             else if (eventRecord.EventType == EventType.Keyboard)
                             {
                                 ResolveKeyboardEvent(eventRecord);
+                            }
+                            else if (eventRecord.EventType == EventType.Step)
+                            {
+                                ResolveStepEvent(eventRecord);
                             }
                             else
                             {
@@ -1610,7 +1714,7 @@ namespace G4.Recorders.Uia.Domain.Middlewares
         #endregion
 
         #region *** Nested Types ***
-        private enum EventType : byte { Mouse = 1, Keyboard = 2 }
+        private enum EventType : byte { Mouse = 1, Keyboard = 2, Step = 3 }
 
         // Bridges UI Automation focus notifications into the worker-owned focus-resolution pipeline.
         // The callback performs no UIA traversal and therefore returns without blocking provider event delivery.
@@ -1776,6 +1880,11 @@ namespace G4.Recorders.Uia.Domain.Middlewares
         /// </summary>
         private struct EventRecord
         {
+            /// <summary>
+            /// The complete assertion or wait event the overlay raised, or null for input events.
+            /// </summary>
+            public UiaEventModel Step;
+
             /// <summary>
             /// The pre-dispatch mouse target selected by the hook, or null when unavailable.
             /// </summary>

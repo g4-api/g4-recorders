@@ -2,6 +2,63 @@
 
 All notable user-visible changes to the G4 recorders are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- Every recorder serves one shared recorder contract over REST and MCP. The UIA and SAP recorders serve all of it.
+  The Chromium and Android recorders gain the contract routes and an MCP endpoint at
+  `/api/v4/g4/recorders/chromium/mcp` and `/api/v4/g4/recorders/android/mcp`; they list every tool and answer "not
+  implemented" (`501` over REST, a tool error over MCP) for the screen and input tools they have not solved yet. See
+  [The shared recorder contract](recorder-contract.md).
+- A recorder can run a recording on its own: `g4.StartRecording`, `g4.GetRecordingStatus` and `g4.StopRecording` over
+  MCP, and `POST recorder/recordings`, `GET recorder/recordings/{id}` and `POST recorder/recordings/{id}/stop` over
+  REST. Stop returns the raw events; one recording can be open at a time.
+- A recorder performs input on its own, without a driver or the Hub: `g4.InvokePointerClick`,
+  `g4.InvokePointerDrag`, `g4.InvokePointerScroll`, `g4.SendKeyboardKeys` and `g4.SendKeyboardText` over MCP, and
+  `POST recorder/click`, `recorder/drag`, `recorder/scroll`, `recorder/keys` and `recorder/text` over REST. The input
+  is real, so an open recording captures it. Each call returns after the recorder handled its events.
+- `G4:Recorder:Input:Disabled` switches the input tools off. They are on by default.
+- `GET recorder/capabilities` reports the recorder family, its target surface, its coordinate space, its tools and,
+  in `notImplementedTools`, the listed tools it has not solved yet.
+- The UIA and SAP recorders read the pointer position through one shared provider. The SAP recorder now reads the
+  physical position, as the UIA recorder does, so both agree on a scaled display.
+- `POST recorder/convert` converts a screenshot point over REST, as `g4.ConvertScreenshotPoint` does over MCP.
+- A tool result can carry `isError` for an expected failure, such as an unknown recording id.
+- The G4 Hub builds flows from the SAP recorder's `nativeSap` stream. See
+  [Turning events into a flow](events/build-a-flow.md).
+- The limits of SAP recording are documented: the controls and windows SAP GUI Scripting does not report, and what
+  changes while a recording is open. See [SAP recording messages](events/sap-message.md#limits).
+- A SAP recording is live when its start returns. The SAP recorder attached to SAP GUI up to one second after a
+  client connected, so SAP actions performed right after the start were missing from the recording. `StartRecorder`
+  and a new connection now wait for the recorder to attach, for at most three seconds.
+
+- The UIA recorder draws a click-through frame around the element it targets while a client records. The target is
+  the element under the pointer, the focused element, or whichever changed last (`Hover`, `Focused`, `Both`).
+- The UIA recorder offers a `+ Assert` chip after the pointer rests on an element. The chip opens a builder that
+  records an assertion, broadcast as an `Assertion` event with `condition`, `operator`, `expected`, `attribute` and
+  `actual`. Password fields get no prefill and no `actual` value. See
+  [Recorded assertions](events/assertions.md).
+- `assertions.json` holds the assertion vocabulary and the overlay defaults. It ships with the conditions that pass a
+  replay against the UIA driver: `ElementText`, `ElementTextLength`, `ElementAttribute`, `ElementExists`,
+  `ElementNotExists` and `ElementCount`, with all eight operators.
+- A client can override the target, the frame switch, the assertion switch and the wait through the
+  `SetRecorderOptions` hub method or `GET`/`PUT recorder/options`. `GET recorder/assertions` returns the vocabulary.
+- The chip has a second part, `+ Wait`, which opens the same builder in wait mode with a `Timeout (ms)` row. A wait
+  is broadcast as a `Wait` event, named `WaitFlow` by default, with the assertion fields and `timeoutMilliseconds`.
+  The timeout has no upper limit. See [Recorded assertions and waits](events/assertions.md).
+- `assertions.json` has a `Waits` section (`Enabled`, `EventName`, `TimeoutMilliseconds`, default 10000) and the
+  `ElementNotExists` condition, labeled `Not exists`, which a replay confirmed for `Assert` and `WaitFlow`. The runtime
+  options take `waits.enabled` and `waits.timeoutMilliseconds`, a timeout of zero or less is rejected, and
+  `GET recorder/waits` returns the wait settings.
+
+### Changed
+
+- The screenshot, pointer and focus code of the UIA and SAP recorders moved into one Windows project,
+  `G4.Recorders.Windows.Domain`. `G4.Recorders.Common.Domain` holds the contract and has no Windows dependency.
+- The tool definitions every recorder shares are embedded once in `G4.Recorders.Common.Domain`. Their descriptions
+  say "target surface" where they said "virtual desktop". Tool names, arguments and results did not change.
+
 ## 2026.11.26.18
 
 ### Added

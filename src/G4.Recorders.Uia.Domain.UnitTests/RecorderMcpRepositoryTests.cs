@@ -538,6 +538,11 @@ namespace G4.Recorders.Uia.Domain.UnitTests
 
             public bool LastScreenshotMetricsOnly { get; private set; }
 
+            public RecorderCapabilitiesModel GetCapabilities()
+            {
+                return new RecorderCapabilitiesModel();
+            }
+
             public UiaChainModel GetElementChain()
             {
                 return new UiaChainModel();

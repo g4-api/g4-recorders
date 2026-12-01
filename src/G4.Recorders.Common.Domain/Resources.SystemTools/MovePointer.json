@@ -1,0 +1,22 @@
+{
+	"name": "g4.MovePointer",
+	"title": "Move The Pointer",
+	"description": "Physically moves the pointer to the given coordinates on the recorder's target surface, as g4.ConvertScreenshotPoint returns them, and returns the position it actually settled at.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {
+			"x": {
+				"type": "integer",
+				"description": "The horizontal target-surface coordinate to move the pointer to."
+			},
+			"y": {
+				"type": "integer",
+				"description": "The vertical target-surface coordinate to move the pointer to."
+			}
+		},
+		"required": [
+			"x",
+			"y"
+		]
+	}
+}

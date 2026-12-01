@@ -62,6 +62,9 @@ namespace G4.Recorders.Sap.Domain.Middlewares
         // Counts events from arrival to broadcast, for flush requests.
         private readonly RecorderEventQueueState _queueState = RecorderEventQueueState.Instance;
 
+        // Lets a client that just connected or started wait for the pass that attaches its recording.
+        private readonly RecorderCaptureReadiness _readiness = RecorderCaptureReadiness.Instance;
+
         // Runs every subscription change on the scripting thread.
         private readonly ISapScriptingHost _scriptingHost = scriptingHost;
 
@@ -76,18 +79,32 @@ namespace G4.Recorders.Sap.Domain.Middlewares
         /// <inheritdoc />
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
+            // Tell waiting clients that passes run from here on.
+            _readiness.SetServed(isServed: true);
             try
             {
-                // Synchronize periodically until the host stops.
+                // Synchronize periodically until the host stops, and at once when a client asks for a pass.
                 while (!stoppingToken.IsCancellationRequested)
                 {
-                    _scriptingHost.Post(Synchronize);
-                    await Task.Delay(SynchronizeInterval, stoppingToken).ConfigureAwait(false);
+                    // Take the requests before the pass begins, so the pass reflects what each of them changed.
+                    var waiters = _readiness.GetWaiters();
+                    _scriptingHost.Post(application =>
+                    {
+                        Synchronize(application);
+                        RecorderCaptureReadiness.SetCompleted(waiters);
+                    });
+
+                    await _readiness.WaitForRequestAsync(SynchronizeInterval, stoppingToken).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)
             {
                 // Stopping is the normal way out of the loop.
+            }
+            finally
+            {
+                // Release clients that still wait; no further pass will come.
+                _readiness.SetServed(isServed: false);
             }
 
             // Restore every session's recording mode before the process ends.

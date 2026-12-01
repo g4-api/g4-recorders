@@ -1,0 +1,22 @@
+{
+	"name": "g4.StartRecording",
+	"title": "Start Recording",
+	"description": "Starts a recording on this recorder and returns its id. The recorder captures every user action on its target surface until g4.StopRecording is called with that id. Only one recording can be open at a time; starting a second one returns a tool error that names the open recording.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {
+			"settings": {
+				"type": "object",
+				"description": "Optional values for this recording. Omit it to record with the recorder's configured values.",
+				"properties": {
+					"options": {
+						"type": "object",
+						"description": "Recorder options to apply for this recording, in the recorder's own options shape. A recorder without runtime options ignores it."
+					}
+				},
+				"additionalProperties": true
+			}
+		},
+		"additionalProperties": false
+	}
+}

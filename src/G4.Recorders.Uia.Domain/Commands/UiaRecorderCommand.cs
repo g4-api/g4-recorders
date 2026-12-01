@@ -1,3 +1,4 @@
+using G4.Recorders.Windows.Domain;
 using CommandBridge;
 
 using System;
@@ -85,7 +86,7 @@ namespace G4.Recorders.Uia.Domain.Commands
             // Construct the repository directly (this command runs outside the ASP.NET host's DI container) with
             // the same cursor-position provider the host itself registers and the configured identity attributes.
             var repository = new UiaRecorderRepository(
-                cursorPositionProvider: new UiaCursorPositionProvider(),
+                cursorPositionProvider: new WindowsCursorPositionProvider(),
                 identityAttributes: ReadIdentityAttributes());
 
             // Retrieve the ancestor chain based on the provided coordinates

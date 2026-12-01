@@ -1,0 +1,175 @@
+using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
+
+namespace G4.Recorders.Uia.Domain.Overlays
+{
+    /// <summary>
+    /// Declares the Win32 calls and constants the recorder overlay windows use.
+    /// </summary>
+    /// <remarks>
+    /// The overlays work in physical pixels, like the hover snapshots they follow, so every position call here takes
+    /// physical screen coordinates. The calls are made from the overlay UI thread, except
+    /// <see cref="GetForegroundWindow"/>, which the input hooks also call.
+    /// </remarks>
+    internal static class OverlayNativeMethods
+    {
+        #region *** Constants    ***
+        // Inserts a window above all non-topmost windows and keeps it there.
+        internal static readonly IntPtr HwndTopmost = new(-1);
+
+        // Selects the per-monitor DPI awareness (version 2) for the overlay thread, so window positions are physical.
+        internal static readonly IntPtr PerMonitorAwareV2 = new(-4);
+
+        // Makes a layered window use one constant alpha value.
+        internal const uint LwaAlpha = 0x02;
+
+        // Tells Windows not to activate a window when the user clicks it.
+        internal const int MaNoActivate = 3;
+
+        // Keeps the window position unchanged while activating nothing.
+        internal const uint SwpNoActivate = 0x0010;
+
+        // Shows the window as part of the position change.
+        internal const uint SwpShowWindow = 0x0040;
+
+        // Identifies the left mouse button for GetAsyncKeyState.
+        internal const int VkLeftButton = 0x01;
+
+        // Identifies the middle mouse button for GetAsyncKeyState.
+        internal const int VkMiddleButton = 0x04;
+
+        // Identifies the right mouse button for GetAsyncKeyState.
+        internal const int VkRightButton = 0x02;
+
+        // Hides a window from every screen capture (Windows 10 version 2004 and later).
+        internal const uint WdaExcludeFromCapture = 0x11;
+
+        // Lets a window take part in screen capture again.
+        internal const uint WdaNone = 0x00;
+
+        // Notifies a window that the DPI of its monitor changed.
+        internal const int WmDpiChanged = 0x02E0;
+
+        // Asks a window whether a click activates it.
+        internal const int WmMouseActivate = 0x0021;
+
+        // Makes a window layered, which a click-through window needs.
+        internal const int WsExLayered = 0x00080000;
+
+        // Keeps a window from becoming the foreground window when the user clicks it.
+        internal const int WsExNoActivate = 0x08000000;
+
+        // Keeps a window out of the taskbar and the Alt+Tab list.
+        internal const int WsExToolWindow = 0x00000080;
+
+        // Keeps a window above all non-topmost windows.
+        internal const int WsExTopmost = 0x00000008;
+
+        // Lets clicks pass through a layered window to the window below it.
+        internal const int WsExTransparent = 0x00000020;
+        #endregion
+
+        #region *** Methods      ***
+        // Reads the state of a key or mouse button at the moment of the call, independent of any message queue.
+        [DllImport("user32.dll")]
+        internal static extern short GetAsyncKeyState(int vKey);
+
+        // Retrieves the effective DPI of a monitor.
+        [DllImport("shcore.dll")]
+        internal static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
+
+        // Retrieves the window that currently receives keyboard input.
+        [DllImport("user32.dll")]
+        internal static extern IntPtr GetForegroundWindow();
+
+        // Retrieves the cursor position in physical screen coordinates.
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool GetPhysicalCursorPos(out NativePoint point);
+
+        /// <summary>
+        /// Gets the scale of the monitor that shows a point, where 1.0 is 96 DPI.
+        /// </summary>
+        /// <param name="point">A point in physical screen coordinates.</param>
+        /// <returns>The monitor scale, or 1.0 when the DPI cannot be read.</returns>
+        internal static float GetScale(Point point)
+        {
+            // Resolve the monitor under the point, or the nearest one, and read its effective DPI.
+            const uint MonitorDefaultToNearest = 2;
+            var monitor = MonitorFromPoint(new NativePoint { X = point.X, Y = point.Y }, MonitorDefaultToNearest);
+            var result = GetDpiForMonitor(hmonitor: monitor, dpiType: 0, dpiX: out var dpiX, dpiY: out _);
+
+            // Fall back to 100% scaling when the DPI is unavailable.
+            return result == 0 && dpiX > 0 ? dpiX / 96f : 1f;
+        }
+
+        // Retrieves the monitor that contains a point, or the nearest monitor.
+        [DllImport("user32.dll")]
+        internal static extern IntPtr MonitorFromPoint(NativePoint pt, uint dwFlags);
+
+        // Brings a window to the foreground; allowed while this process received the last input.
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        // Sets the opacity of a layered window.
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
+
+        // Sets the DPI awareness of the calling thread and returns the previous context.
+        [DllImport("user32.dll")]
+        internal static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
+
+        // Includes a window in screen capture or excludes it.
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
+
+        // Moves, sizes and orders a window in physical pixels without the WinForms DPI scaling.
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool SetWindowPos(
+            IntPtr hWnd,
+            IntPtr hWndInsertAfter,
+            int x,
+            int y,
+            int cx,
+            int cy,
+            uint uFlags);
+
+        /// <summary>
+        /// Tests whether any mouse button is held at this moment.
+        /// </summary>
+        /// <returns><see langword="true"/> when the left, right or middle button is down.</returns>
+        internal static bool TestMouseButtonDown()
+        {
+            // Read the high bit of each button state, which is set while the button is down.
+            var isLeftDown = GetAsyncKeyState(VkLeftButton) < 0;
+            var isRightDown = GetAsyncKeyState(VkRightButton) < 0;
+            var isMiddleDown = GetAsyncKeyState(VkMiddleButton) < 0;
+            return isLeftDown || isRightDown || isMiddleDown;
+        }
+        #endregion
+
+        #region *** Nested Types ***
+        /// <summary>
+        /// A point in physical screen coordinates.
+        /// </summary>
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct NativePoint
+        {
+            /// <summary>
+            /// The horizontal coordinate.
+            /// </summary>
+            public int X;
+
+            /// <summary>
+            /// The vertical coordinate.
+            /// </summary>
+            public int Y;
+        }
+        #endregion
+    }
+}

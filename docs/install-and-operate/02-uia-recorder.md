@@ -11,6 +11,7 @@ In this module, you will:
 - Start the UIA recorder as administrator
 - Learn why it records only while a client is connected
 - Choose which attributes build a locator
+- Set up the target frame and the assert and wait chip
 
 ---
 
@@ -74,12 +75,37 @@ If the section is missing, the recorder still works. It falls back to a built-in
 
 ---
 
+## Step 4: Set up the frame and the assert and wait chip
+
+While a client records, the recorder frames the element it targets. When the pointer rests on an element, a chip
+with a `+ Assert` part and a `+ Wait` part appears above it. Each part opens a builder: `+ Assert` records an
+assertion step, and `+ Wait` records a wait step with a timeout. All of this is set in `assertions.json`, next to
+`appsettings.json`.
+
+1. Open `assertions.json` in a text editor.
+2. Set `G4:Frame:Enabled`, `G4:Assertions:Enabled` and `G4:Waits:Enabled` to turn the frame and each chip part on or
+   off.
+3. Set `G4:Assertions:WaitMilliseconds` to change how long the pointer rests before the chip appears.
+4. Set `G4:Waits:TimeoutMilliseconds` to change the timeout the wait builder suggests. It has no upper limit.
+5. Set `G4:Frame:ExcludeFromCapture` to `false` when the frame and the chip must show in a screen recording.
+6. Save the file. The recorder reloads it without a restart.
+
+A connected client can override the target, the three switches, the chip delay and the wait timeout for its
+session. The conditions and the operators the builder offers, and every other setting, are described in
+[Recorded assertions and waits](../events/assertions.md).
+
+> **💡 Tip:** A missing or broken `assertions.json` turns both chip parts off and keeps the frame. The console shows a
+> warning that names the problem.
+
+---
+
 ## ✔ Check your work
 
 - [ ] You started `G4.Recorders.Uia.exe` and accepted the administrator prompt
 - [ ] The console shows the G4 logo
 - [ ] You know that events are captured only while a client is connected
 - [ ] You know where `IdentityAttributes` lives
+- [ ] You know where `assertions.json` lives and what its switches do
 
 ---
 

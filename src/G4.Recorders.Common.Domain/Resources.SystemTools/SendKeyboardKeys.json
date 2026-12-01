@@ -1,0 +1,51 @@
+{
+	"name": "g4.SendKeyboardKeys",
+	"title": "Press A Key Chord",
+	"description": "Presses one keyboard chord on the recorder's target surface: every key goes down in the given order and comes up in reverse. Send one chord per call. The keys reach the window that has the input focus, so focus the target first.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {
+			"keys": {
+				"type": "array",
+				"minItems": 1,
+				"items": {
+					"type": "string"
+				},
+				"description": "The keys of the chord, for example [\"Ctrl\", \"A\"] or [\"Enter\"]. Key names: Ctrl, Shift, LShift, RShift, Alt, Win, LWin, RWin, Enter, Esc, Tab, Backspace, Spacebar, CapsLock, Del, Ins, Home, End, PgUp, PgDn, Up, Down, Left, Right, PrtSc, Num, Scroll, F1 to F12, or a single letter, digit, or punctuation character."
+			}
+		},
+		"required": [
+			"keys"
+		],
+		"additionalProperties": false
+	},
+	"outputSchema": {
+		"type": "object",
+		"properties": {
+			"action": {
+				"type": "string",
+				"description": "The action that was performed."
+			},
+			"flushed": {
+				"type": "boolean",
+				"description": "True when the recorder handled the events of the action before the call returned."
+			},
+			"point": {
+				"type": "object",
+				"description": "Where the pointer was left. Absent for keyboard actions.",
+				"properties": {
+					"X": {
+						"type": "integer"
+					},
+					"Y": {
+						"type": "integer"
+					}
+				}
+			}
+		},
+		"required": [
+			"action",
+			"flushed"
+		]
+	}
+}

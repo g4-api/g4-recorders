@@ -1,15 +1,12 @@
 using System;
-using System.Diagnostics;
-using System.Drawing;
-using System.Drawing.Imaging;
-using System.IO;
 using System.Linq;
-using System.Windows.Forms;
+using System.Runtime.InteropServices;
 
+using G4.Recorders.Common.Domain;
 using G4.Recorders.Common.Domain.Models;
 using G4.Recorders.Sap.Domain.Models;
-using G4.Recorders.Sap.Domain.Native;
 using G4.Recorders.Sap.Domain.Scripting;
+using G4.Recorders.Windows.Domain;
 
 namespace G4.Recorders.Sap.Domain
 {
@@ -26,17 +23,43 @@ namespace G4.Recorders.Sap.Domain
     /// <param name="cursorPositionProvider">Reads the cursor back after a pointer move settles it.</param>
     public sealed class SapRecorderRepository(
         ISapScriptingHost scriptingHost,
-        ISapCursorPositionProvider cursorPositionProvider) : ISapRecorderRepository
+        IRecorderCursorPositionProvider cursorPositionProvider) : ISapRecorderRepository
     {
+        #region *** Constants    ***
+        // Names this recorder family in its capabilities report; matches the family segment of its routes.
+        private const string RecorderKind = "sap";
+        #endregion
+
         #region *** Fields       ***
         // Reads the settled cursor position after a pointer move.
-        private readonly ISapCursorPositionProvider _cursorPositionProvider = cursorPositionProvider;
+        private readonly IRecorderCursorPositionProvider _cursorPositionProvider = cursorPositionProvider;
 
         // Runs every SAP lookup on the scripting thread.
         private readonly ISapScriptingHost _scriptingHost = scriptingHost;
         #endregion
 
         #region *** Methods      ***
+        /// <inheritdoc />
+        public RecorderCapabilitiesModel GetCapabilities()
+        {
+            // Report the tools from the same catalog the MCP endpoint serves, so the two never disagree.
+            var tools = RecorderToolCatalog
+                .GetTools(recorderAssembly: typeof(SapRecorderRepository).Assembly)
+                .Keys
+                .OrderBy(toolName => toolName, StringComparer.Ordinal)
+                .ToArray();
+
+            return new RecorderCapabilitiesModel
+            {
+                CoordinateSpace = RecorderCoordinateSpaces.PhysicalDesktopDevicePixels,
+                Kind = RecorderKind,
+                OperatingSystem = RuntimeInformation.OSDescription,
+                Recording = true,
+                Surface = RecorderSurfaces.Desktop,
+                Tools = tools
+            };
+        }
+
         /// <inheritdoc />
         public SapChainModel GetElementChain()
         {
@@ -60,43 +83,15 @@ namespace G4.Recorders.Sap.Domain
         /// <inheritdoc />
         public RecorderScreenshotModel GetScreenshot(bool metricsOnly)
         {
-            // Describe the virtual desktop; the manifest's per-monitor awareness keeps these in physical pixels.
-            var virtualScreen = SystemInformation.VirtualScreen;
-            var screenshot = new RecorderScreenshotModel
-            {
-                Height = virtualScreen.Height,
-                MimeType = "image/png",
-                OriginX = virtualScreen.X,
-                OriginY = virtualScreen.Y,
-                Width = virtualScreen.Width
-            };
-
-            // Skip the pixel capture when the caller only needs the coordinate space.
-            if (metricsOnly)
-            {
-                return screenshot;
-            }
-
-            // Capture the whole virtual desktop and encode it losslessly inline, because remote callers cannot read a
-            // file on the recorder host.
-            using var bitmap = new Bitmap(virtualScreen.Width, virtualScreen.Height, PixelFormat.Format32bppArgb);
-            using (var graphics = Graphics.FromImage(bitmap))
-            {
-                graphics.CopyFromScreen(virtualScreen.X, virtualScreen.Y, destinationX: 0, destinationY: 0, virtualScreen.Size);
-            }
-
-            using var pngStream = new MemoryStream();
-            bitmap.Save(pngStream, ImageFormat.Png);
-            screenshot.ImageBase64 = Convert.ToBase64String(pngStream.ToArray());
-
-            return screenshot;
+            // Capture through the shared Windows implementation, so every Windows recorder returns the same space.
+            return WindowsDesktop.GetScreenshot(metricsOnly);
         }
 
         /// <inheritdoc />
         public RecorderPointModel MovePointer(int x, int y)
         {
             // Move the physical cursor, then read back where it settled; fall back to the request when the read fails.
-            NativeMethods.SetPhysicalCursorPos(x, y);
+            WindowsDesktop.SetCursorPosition(x, y);
 
             return _cursorPositionProvider.GetCurrent(out var settledPoint)
                 ? settledPoint
@@ -122,60 +117,8 @@ namespace G4.Recorders.Sap.Domain
         /// <inheritdoc />
         public RecorderWindowFocusModel SetWindowFocus(string windowTitle, string processName)
         {
-            // Require at least one identifier before touching any process.
-            var hasWindowTitle = !string.IsNullOrWhiteSpace(windowTitle);
-            var hasProcessName = !string.IsNullOrWhiteSpace(processName);
-            if (!hasWindowTitle && !hasProcessName)
-            {
-                throw new ArgumentException("SetWindowFocus requires windowTitle and/or processName.", nameof(windowTitle));
-            }
-
-            // Match processes with a top-level window; each supplied identifier narrows the set, and both must match.
-            var matchedProcesses = Process
-                .GetProcesses()
-                .Where(i => i.MainWindowHandle != IntPtr.Zero)
-                .Where(i => !hasWindowTitle || i.MainWindowTitle.Contains(windowTitle, StringComparison.OrdinalIgnoreCase))
-                .Where(i => !hasProcessName || string.Equals(i.ProcessName, processName, StringComparison.Ordinal))
-                .ToArray();
-
-            // Report no match and several matches alike, rather than guessing which window the caller meant.
-            if (matchedProcesses.Length != 1)
-            {
-                return new RecorderWindowFocusModel();
-            }
-
-            var target = matchedProcesses[0];
-
-            return new RecorderWindowFocusModel
-            {
-                Focused = SetForeground(target.MainWindowHandle),
-                Found = true,
-                ProcessId = target.Id,
-                ProcessName = target.ProcessName,
-                WindowTitle = target.MainWindowTitle
-            };
-        }
-
-        // Restores and focuses a window, verifying the outcome independently, because Windows can refuse silently.
-        private static bool SetForeground(IntPtr window)
-        {
-            try
-            {
-                // Restore a minimized window first; a minimized window cannot hold the foreground.
-                if (NativeMethods.IsIconic(window))
-                {
-                    NativeMethods.ShowWindow(window, NativeMethods.SwRestore);
-                }
-
-                NativeMethods.SetForegroundWindow(window);
-
-                return NativeMethods.GetForegroundWindow() == window;
-            }
-            catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
-            {
-                // The process exited between matching and focusing.
-                return false;
-            }
+            // Focus through the shared Windows implementation, so every Windows recorder matches and verifies alike.
+            return WindowsDesktop.SetWindowFocus(windowTitle, processName);
         }
         #endregion
     }

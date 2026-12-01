@@ -1,0 +1,18 @@
+{
+	"name": "g4.StopRecording",
+	"title": "Stop Recording",
+	"description": "Stops a recording and returns what it captured. The recorder first delivers the events captured before the stop. Stopping a stopped recording returns the same result again; an unknown id returns a tool error.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {
+			"id": {
+				"type": "string",
+				"description": "The recording id g4.StartRecording returned."
+			}
+		},
+		"required": [
+			"id"
+		],
+		"additionalProperties": false
+	}
+}

@@ -2,6 +2,8 @@ using G4.Recorders.Android.Domain;
 using G4.Recorders.Android.Domain.Adb;
 using G4.Recorders.Android.Domain.Hubs;
 using G4.Recorders.Android.Domain.Middlewares;
+using G4.Recorders.Common.Domain;
+using G4.Recorders.Common.Domain.Models;
 
 using CommandBridge;
 
@@ -216,6 +218,35 @@ builder.Services.AddSingleton<IAndroidEventCaptureService, AndroidEventCaptureSe
 
 // Register the domain facade as a transient over the singletons, so consumers inject one IAndroidRecorderDomain.
 builder.Services.AddTransient<IAndroidRecorderDomain, AndroidRecorderDomain>();
+
+// Serve the shared recorder contract over the recorder's own repository. Element resolution goes through
+// the recorder app; the screen and input tools are listed, and answer "not implemented" until they are solved on
+// a device screen. The capabilities report names them.
+builder.Services.AddSingleton<IRecorderRepository<object>>(provider =>
+{
+    var repository = provider.GetRequiredService<IAndroidRecorderRepository>();
+
+    return new RecorderRepositoryAdapter(primitives: repository, options: new RecorderRepositoryAdapter.Options
+    {
+        CoordinateSpace = RecorderCoordinateSpaces.DeviceScreenPixels,
+        GetElementChainAsync = async (request, token) =>
+            await repository.GetElementChainAsync(request, token).ConfigureAwait(false),
+        Kind = "android",
+        NotImplementedTools = [.. RecorderToolNames.Screen, .. RecorderToolNames.Input, RecorderToolNames.ResolveGroundedElement],
+        ResolveGroundedElementAsync = async (x, y, skipOffset, token) =>
+            await repository.ResolveGroundedElementAsync(x, y, skipOffset, token).ConfigureAwait(false),
+        Surface = RecorderSurfaces.DeviceScreen
+    });
+});
+
+// Run recorder-side recordings from one process-wide owner, because the recorder has one event stream.
+builder.Services.AddSingleton<IRecorderRecordingRepository, RecorderRecordingRepository>();
+builder.Services.AddSingleton<IRecorderInputRepository>(_ => new NotImplementedRecorderInputRepository(kind: "android"));
+builder.Services.AddTransient<IRecorderMcpRepository>(provider => new ContractRecorderMcpRepository(
+    repository: provider.GetRequiredService<IRecorderRepository<object>>(),
+    recordings: provider.GetRequiredService<IRecorderRecordingRepository>(),
+    input: provider.GetRequiredService<IRecorderInputRepository>(),
+    serverName: "g4-recorders-android-mcp"));
 #endregion
 
 #region *** Configuration ***

@@ -1,0 +1,57 @@
+{
+	"name": "g4.InvokePointerScroll",
+	"title": "Scroll The Wheel",
+	"description": "Moves the pointer to a point on the recorder's target surface and turns the wheel there, so the window under the pointer scrolls.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {
+			"x": {
+				"type": "integer",
+				"description": "The horizontal target-surface coordinate, as g4.ConvertScreenshotPoint returns it."
+			},
+			"y": {
+				"type": "integer",
+				"description": "The vertical target-surface coordinate, as g4.ConvertScreenshotPoint returns it."
+			},
+			"notches": {
+				"type": "integer",
+				"description": "The wheel notches. A positive value scrolls up, a negative value scrolls down. Zero is rejected."
+			}
+		},
+		"required": [
+			"x",
+			"y",
+			"notches"
+		],
+		"additionalProperties": false
+	},
+	"outputSchema": {
+		"type": "object",
+		"properties": {
+			"action": {
+				"type": "string",
+				"description": "The action that was performed."
+			},
+			"flushed": {
+				"type": "boolean",
+				"description": "True when the recorder handled the events of the action before the call returned."
+			},
+			"point": {
+				"type": "object",
+				"description": "Where the pointer was left. Absent for keyboard actions.",
+				"properties": {
+					"X": {
+						"type": "integer"
+					},
+					"Y": {
+						"type": "integer"
+					}
+				}
+			}
+		},
+		"required": [
+			"action",
+			"flushed"
+		]
+	}
+}

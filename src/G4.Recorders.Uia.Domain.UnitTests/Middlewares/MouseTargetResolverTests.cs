@@ -282,6 +282,12 @@ namespace G4.Recorders.Uia.Domain.UnitTests.Middlewares
                 throw new InvalidOperationException("Pointer movement is not part of these tests.");
             }
 
+            public RecorderCapabilitiesModel GetCapabilities()
+            {
+                // Capabilities are not part of these tests; an empty report keeps the fake a complete repository.
+                return new RecorderCapabilitiesModel();
+            }
+
             public UiaChainModel GetElementChain()
             {
                 throw new InvalidOperationException("Focused-element lookup is not part of these tests.");

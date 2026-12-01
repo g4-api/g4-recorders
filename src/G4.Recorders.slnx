@@ -28,4 +28,5 @@
   <Project Path="G4.Recorders.Uia.Domain/G4.Recorders.Uia.Domain.csproj" Id="e985ad15-8ed6-4d27-b2c0-defda9f65e8e" />
   <Project Path="G4.Recorders.Uia.PathFinder/G4.Recorders.Uia.PathFinder.csproj" Id="6a3d6982-6ab8-4490-96aa-b47ca3f7fdfd" />
   <Project Path="G4.Recorders.Uia/G4.Recorders.Uia.csproj" Id="fa7e3d26-98b4-4580-bd23-a2fa1265c2aa" />
+  <Project Path="G4.Recorders.Windows.Domain/G4.Recorders.Windows.Domain.csproj" />
 </Solution>

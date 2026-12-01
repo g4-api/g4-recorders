@@ -63,6 +63,11 @@ G4 Recorders is a **growing suite of recording tools that share one event contra
 * **SAP Recorder** (`G4.Recorders.Sap`) — a **SAP GUI for Windows** recording tool. It peeks at SAP GUI controls through SAP GUI Scripting and records two streams at once: user input (`user32`) and SAP's own actions (`nativeSap`).
 * **Android Recorder** (`G4.Recorders.Android`) — an **Android device** recording tool. A bundled **recorder app** (`G4.Recorders.Android.App`) captures taps, typed text, scrolls and the Back key in any app through an accessibility service, with UiAutomator2 XPath locators, and streams them to the hub.
 
+> **SAP recording has limits.** The SAP Recorder reports what SAP GUI Scripting reports. Some controls and windows
+> report nothing, so actions on them are missing from a recording without an error, and drag and drop is disabled in
+> SAP GUI while a recording is open. Read [SAP Requirements and Limits](#sap-requirements-and-limits) before relying on
+> a SAP recording.
+
 Every recorder in the suite **broadcasts the same `ReceiveRecordingEvent` message over SignalR**, so a consumer can watch interactions across desktop, browser and Android through a single, uniform contract.
 
 Use cases:
@@ -360,6 +365,9 @@ curl http://localhost:9956/api/v4/g4/recorders/chromium/ping
 SAP Recorder listens on **`http://localhost:9957`**. It attaches to SAP Logon through SAP GUI Scripting, the same way the
 G4 SAP driver does, and records only while at least one hub client is connected.
 
+> **Limits:** a SAP recording is not a complete record of everything the user did. See
+> [SAP Requirements and Limits](#sap-requirements-and-limits).
+
 ### How the SAP Recorder Works
 
 1. A client connects to the hub, and optionally calls `StartRecorder` with its values (see
@@ -524,6 +532,27 @@ G4.Recorders.Sap peek -x 100 -y 200
 5. `Change` is recognized by its arguments, so the recorder needs no SAP type library. The SAP command codes follow
    SAP's documented recorder format and are verified against the SAP GUI simulator; a check against a live SAP GUI is
    still pending.
+
+**What a SAP recording does not hold.** The `nativeSap` stream, and a G4 Hub flow built from it, hold only what SAP GUI
+Scripting reports. The cases below are missing from a recording, and nothing reports them as errors. They come from
+SAP's Scripting API reference and from test-tool vendors, and were not verified against a live SAP system.
+
+1. Actions inside the graphic adapter, map, SAP chart and stage controls. SAP states that recording and playback are
+   not possible for them.
+2. Actions inside an HTML viewer page, apart from a form submitted to the backend, and actions inside an Office
+   document shown in place.
+3. Context menus of controls other than shell controls, and menus SAP GUI serves from its cache.
+4. Windows dialogs for opening a file, saving a file or choosing a folder, and the SAP GUI Security dialog. They are
+   not SAP GUI windows.
+5. External graphics programs, such as a GANTT chart. SAP states that a script is blocked while one is open.
+6. Drag and drop. SAP GUI disables it while record mode is on, so the user cannot drag during a recording.
+7. Fields the system fills in. Only changes the user makes in SAP GUI are reported.
+
+Also expect these differences while a recording is open: the F4 help always opens as a modal window, and chart
+controls record with technical values that are not meant to be edited by hand.
+
+Check a recording after working on a screen that holds one of these. The full list, with its sources and what to do
+about each case, is in [SAP recording messages, Limits](docs/events/sap-message.md#limits).
 
 ### SAP Simulator Tests
 
