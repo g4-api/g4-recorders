@@ -87,7 +87,54 @@ The hub also offers `GetRecorderStatus`, `StopRecorder` and `FlushRecorder` (`Sa
 
 ## Limits
 
-- Drag and drop is not supported yet. Neither stream records a drag as one event. There is a feature request for it: [#35](https://github.com/g4-api/g4-recorders/issues/35).
+A SAP recording holds what SAP GUI Scripting reports. What SAP GUI Scripting cannot see or does not report is missing from the `nativeSap` stream, and from a flow built from it. The statements below come from the [SAP GUI Scripting API](https://help.sap.com/doc/9215986e54174174854b0af6bb14305a/800.08/en-US/sap_gui_scripting_api.pdf) reference unless another source is named. SAP lists further limits in SAP Notes 587202 and 480149. None of the limits was verified against a live SAP system for this page.
+
+### Controls that are not recorded
+
+SAP states for these controls that "only basic members from GuiShell are available. Recording and playback is not possible." The control is part of the SAP tree, with a position and a size, but an action inside it raises no event.
+
+| Control | SAP's name |
+| --- | --- |
+| Graphic adapter | `GuiGraphAdapt` |
+| Map | `GuiMap` |
+| SAP chart | `GuiSapChart` |
+| Stage | `GuiStage` |
+
+### Content that is only partly reachable
+
+| Content | What is reported | What is not |
+| --- | --- | --- |
+| HTML viewer (`GuiHTMLViewer`) | A form submitted to the backend (`SapEvent`) and a backend context menu | Clicks, typing and navigation inside the page, and the browser's own context menu |
+| Office documents in place (`GuiOfficeIntegration`) | Document-level events, such as closing a document | Actions inside Word, Excel or PowerPoint |
+| Context menus | Menus of shell controls (`GuiShell`) | Menus of other controls, and menus SAP GUI serves from its cache |
+
+### Windows that are not SAP GUI
+
+| Window | Effect |
+| --- | --- |
+| Windows dialogs for opening a file, saving a file or choosing a folder | Not recorded and not replayed, because Windows shows them, not SAP GUI. SAP GUI can show its own dialogs instead; see SAP Note 1974590. Source: SAP Community, citing SAP Note 587202. |
+| The SAP GUI Security dialog | Not recorded. Source: OpenText UFT documentation. |
+| External graphics programs, such as a GANTT chart | Not supported. SAP states that a script is blocked while such a program is open. |
+
+### What changes while a recording is open
+
+The recorder turns on SAP record mode unless `setRecordMode` is `false`. SAP GUI behaves differently in that mode.
+
+- Drag and drop is disabled in SAP GUI. The user cannot drag while the recording is open, so no stream can record a drag. There is a feature request for drag and drop: [#35](https://github.com/g4-api/g4-recorders/issues/35).
+- The F4 help is always shown as a modal window.
+- Only changes made in SAP GUI are reported. A field the system fills in, for example from a SAP parameter, a variant or held data, is not reported unless the user changes it.
+- Values on password fields are replaced with `***` by the recorder.
+- A SAP system can switch recording off. SAP GUI then raises no events, and the recorder reports the session as not recording in `GetRecorderStatus`.
+
+### Controls that record with technical values
+
+`GuiChart`, `GuiBarChart` and `GuiNetChart` are recorded and replayed. SAP states that they "should only be used for recording and playback, as most of the parameters cannot be determined in any other way", so the values of such rules are not meant to be edited by hand.
+
+### What to do about a limit
+
+- Check the recorded flow after recording a screen that holds one of these controls. A missing step is not reported as an error.
+- For a Windows dialog or an external program, record that part with the UIA recorder.
+- The Hub builds SAP flows from the `nativeSap` stream only, so it has no fallback for these cases yet. See [Build a flow from events](build-a-flow.md).
 
 ## Next
 
