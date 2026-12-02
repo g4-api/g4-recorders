@@ -58,6 +58,10 @@ All notable user-visible changes to the G4 recorders are listed here. The format
   `G4.Recorders.Windows.Domain`. `G4.Recorders.Common.Domain` holds the contract and has no Windows dependency.
 - The tool definitions every recorder shares are embedded once in `G4.Recorders.Common.Domain`. Their descriptions
   say "target surface" where they said "virtual desktop". Tool names, arguments and results did not change.
+- The UIA recorder's chip and builder use the G4 dark theme: dark inputs and buttons with blue borders, a filled `Add`
+  button, a dark title bar, and a chip part that fills blue under the pointer. Windows High Contrast keeps its own
+  colors. See [Recorded assertions and waits](events/assertions.md#look).
+- The default frame and chip color is `#00B4FF`, the G4 electric blue. It was `#FF6A00`.
 
 ## 2026.11.26.18
 

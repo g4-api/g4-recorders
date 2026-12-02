@@ -73,12 +73,13 @@ namespace G4.Recorders.Common.Domain.Models
     {
         #region *** Properties   ***
         /// <summary>
-        /// Gets or sets the frame color as an HTML color, for example <c>#FF6A00</c>.
+        /// Gets or sets the frame color as an HTML color, for example <c>#00B4FF</c>.
         /// </summary>
         /// <remarks>
-        /// An unreadable color falls back to the default color, so a typo never hides the frame.
+        /// An unreadable color falls back to the default color, so a typo never hides the frame. The default is the G4
+        /// theme accent (electric blue); the chip outlines and labels its parts in the same color.
         /// </remarks>
-        public string Color { get; set; } = "#FF6A00";
+        public string Color { get; set; } = "#00B4FF";
 
         /// <summary>
         /// Gets or sets a value indicating whether the frame is drawn.
