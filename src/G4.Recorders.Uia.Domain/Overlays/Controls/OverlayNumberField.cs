@@ -25,9 +25,6 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
         /// </summary>
         internal const int Minimum = 1;
 
-        // Holds the alpha of the accent wash on a hovered step button, about 15% of full opacity.
-        private const int AccentWashAlpha = 38;
-
         // Identifies the lower step button, which steps the value down.
         private const int DownButton = 1;
 
@@ -51,7 +48,7 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
         /// Initializes a new instance of the <see cref="OverlayNumberField"/> class holding the minimum value.
         /// </summary>
         public OverlayNumberField()
-            : base(reservedHeights: 1f)
+            : base(hasButtonColumn: true)
         {
             // Keep the text to digits, and step the value with the arrow keys and the mouse wheel.
             TextBox.KeyPress += (_, eventArgs) => eventArgs.Handled = !TestAcceptedKey(eventArgs.KeyChar);
@@ -189,31 +186,28 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
                 return;
             }
 
-            // Separate the column from the text, light the hovered half, and draw an arrow in each half.
-            using var pen = new Pen(Palette.Border);
-            var top = new Point(x: column.Left, y: column.Top);
-            var bottom = new Point(x: column.Left, y: column.Bottom - 1);
-            e.Graphics.DrawLine(pen, top, bottom);
+            // Light the hovered half and draw a caret in each half; the column has no divider, like the drop-down
+            // button of a list, so both inputs look the same.
             foreach (var button in new[] { UpButton, DownButton })
             {
-                // Fill the hovered half with a light accent wash, or the highlight color in High Contrast.
+                // Fill the hovered half with the highlight color, as a lit list row is filled.
                 var half = GetButtonBounds(column, button);
                 var isHovered = button == _hoveredButton && Enabled;
                 if (isHovered)
                 {
-                    var accent = Palette.Accent;
-                    var accentWash = Color.FromArgb(alpha: AccentWashAlpha, baseColor: accent);
-                    var wash = Palette.IsHighContrast ? Palette.HighlightBackground : accentWash;
-                    using var brush = new SolidBrush(wash);
+                    using var brush = new SolidBrush(Palette.HighlightBackground);
                     e.Graphics.FillRectangle(brush, half);
                 }
 
-                // Draw the arrow in the text color, the accent when hovered, and muted when disabled.
-                var arrowColor = GetArrowColor(isHovered);
-                var isUp = button == UpButton;
-                var arrow = NewArrow(bounds: half, isUp, fontHeight: Font.Height);
-                using var arrowBrush = new SolidBrush(arrowColor);
-                e.Graphics.FillPolygon(arrowBrush, arrow);
+                // Draw the caret in the text color, the highlight text when hovered, and muted when disabled.
+                var caretOptions = new OverlayGlyphs.WriteCaretOptions
+                {
+                    Area = half,
+                    Color = GetArrowColor(isHovered),
+                    FontHeight = Font.Height,
+                    IsUp = button == UpButton
+                };
+                OverlayGlyphs.WriteCaret(e.Graphics, caretOptions);
             }
         }
 
@@ -242,12 +236,7 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
                 return Palette.MutedText;
             }
 
-            if (isHovered)
-            {
-                return Palette.IsHighContrast ? Palette.HighlightText : Palette.Accent;
-            }
-
-            return Palette.Text;
+            return isHovered ? Palette.HighlightText : Palette.Text;
         }
 
         // Gets the bounds of one step button inside the column: the upper half for up, the lower half for down.
@@ -255,14 +244,13 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
         {
             // Give the upper half the rounding remainder, so the halves cover the column without a gap.
             var upperHeight = (column.Height + 1) / 2;
-            var left = column.Left + 1;
-            var width = column.Width - 1;
-            var lowerTop = column.Top + upperHeight;
-            var lowerHeight = column.Height - upperHeight;
+            var upper = new Size(width: column.Width, height: upperHeight);
+            var lower = new Size(width: column.Width, height: column.Height - upperHeight);
+            var lowerTop = new Point(x: column.Left, y: column.Top + upperHeight);
 
             return button == UpButton
-                ? new Rectangle(x: left, y: column.Top, width, height: upperHeight)
-                : new Rectangle(x: left, y: lowerTop, width, height: lowerHeight);
+                ? new Rectangle(location: column.Location, size: upper)
+                : new Rectangle(location: lowerTop, size: lower);
         }
 
         // Gets the step column inside the border, as wide as the reserved width.
@@ -294,24 +282,6 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
             Step(direction);
             eventArgs.Handled = true;
             eventArgs.SuppressKeyPress = true;
-        }
-
-        // Creates a small triangle centered in a step button, pointing up or down.
-        private static Point[] NewArrow(Rectangle bounds, bool isUp, int fontHeight)
-        {
-            // Size the arrow from the font height, so it scales with the DPI like the text.
-            var half = Math.Max(2, fontHeight / 6);
-            var centerX = bounds.Left + (bounds.Width / 2);
-            var centerY = bounds.Top + (bounds.Height / 2);
-            var tip = isUp ? centerY - half : centerY + half;
-            var foot = isUp ? centerY + (half / 2) : centerY - (half / 2);
-
-            return
-            [
-                new Point(x: centerX - half, y: foot),
-                new Point(x: centerX + half, y: foot),
-                new Point(x: centerX, y: tip)
-            ];
         }
 
         // Sets the lit step button and repaints when it changed.

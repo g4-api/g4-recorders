@@ -21,17 +21,32 @@ namespace G4.Recorders.Uia.Domain.Overlays
         // Selects the per-monitor DPI awareness (version 2) for the overlay thread, so window positions are physical.
         internal static readonly IntPtr PerMonitorAwareV2 = new(-4);
 
+        // Gives a window class the soft drop shadow, which separates a borderless window from what lies behind it.
+        internal const int CsDropShadow = 0x00020000;
+
         // Selects the DWM attribute that sets the window border color (Windows 11 and later).
         internal const int DwmaBorderColor = 34;
 
-        // Selects the DWM attribute that sets the title bar color (Windows 11 and later).
-        internal const int DwmaCaptionColor = 35;
+        // Selects the DWM attribute that rounds or squares the window corners (Windows 11 and later).
+        internal const int DwmaWindowCornerPreference = 33;
 
-        // Selects the DWM attribute that sets the title text color (Windows 11 and later).
-        internal const int DwmaTextColor = 36;
+        // Selects both margins for EmSetMargins.
+        internal const int EcLeftAndRightMargin = 0x0003;
 
-        // Selects the DWM attribute that switches the title bar to its dark variant (Windows 10 20H1 and later).
-        internal const int DwmaUseImmersiveDarkMode = 20;
+        // Sets the left and right inner margins of an edit control.
+        internal const int EmSetMargins = 0x00D3;
+
+        // Selects a range of characters in an edit control.
+        internal const int EmSetSel = 0x00B1;
+
+        // Tells a hit test that the point is on the title bar, so Windows moves the window when the user drags it.
+        internal const int HtCaption = 2;
+
+        // Tells a hit test that the point is in the client area.
+        internal const int HtClient = 1;
+
+        // Tells a hit test to pass the point to the window below in the same thread, such as the parent form.
+        internal const int HtTransparent = -1;
 
         // Makes a layered window use one constant alpha value.
         internal const uint LwaAlpha = 0x02;
@@ -63,8 +78,41 @@ namespace G4.Recorders.Uia.Domain.Overlays
         // Notifies a window that the DPI of its monitor changed.
         internal const int WmDpiChanged = 0x02E0;
 
+        // Notifies a window that its horizontal scrollbar moved.
+        internal const int WmHScroll = 0x0114;
+
+        // Marks the first keyboard message, a key going down.
+        internal const int WmKeyFirst = 0x0100;
+
+        // Marks the last keyboard message.
+        internal const int WmKeyLast = 0x0109;
+
+        // Notifies a window that it lost the keyboard focus.
+        internal const int WmKillFocus = 0x0008;
+
         // Asks a window whether a click activates it.
         internal const int WmMouseActivate = 0x0021;
+
+        // Marks the first mouse message, a pointer move (WM_MOUSEMOVE).
+        internal const int WmMouseFirst = 0x0200;
+
+        // Marks the last mouse message.
+        internal const int WmMouseLast = 0x020E;
+
+        // Asks a window which part of it lies under a screen point.
+        internal const int WmNcHitTest = 0x0084;
+
+        // Asks a window to paint its invalid area.
+        internal const int WmPaint = 0x000F;
+
+        // Notifies a window that it received the keyboard focus.
+        internal const int WmSetFocus = 0x0007;
+
+        // Notifies a window that one of its timers elapsed; an edit control scrolls a drag selection with one.
+        internal const int WmTimer = 0x0113;
+
+        // Notifies a window that its vertical scrollbar moved.
+        internal const int WmVScroll = 0x0115;
 
         // Makes a window layered, which a click-through window needs.
         internal const int WsExLayered = 0x00080000;
@@ -83,7 +131,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
         #endregion
 
         #region *** Methods      ***
-        // Sets a DWM attribute of a window, such as its title bar color; returns an HRESULT.
+        // Sets a DWM attribute of a window, such as its corner style; returns an HRESULT.
         [DllImport("dwmapi.dll")]
         internal static extern int DwmSetWindowAttribute(
             IntPtr hwnd,
@@ -125,9 +173,42 @@ namespace G4.Recorders.Uia.Domain.Overlays
             return result == 0 && dpiX > 0 ? dpiX / 96f : 1f;
         }
 
+        /// <summary>
+        /// Gets the screen point a mouse or hit-test message carries in its last argument.
+        /// </summary>
+        /// <param name="lParam">The last argument of the message.</param>
+        /// <returns>The point in screen coordinates.</returns>
+        /// <remarks>
+        /// The low and high words are read as signed values, because a desktop can extend left of or above the primary
+        /// monitor, where the coordinates are negative.
+        /// </remarks>
+        internal static Point GetScreenPoint(IntPtr lParam)
+        {
+            // Split the argument into its low and high 16-bit words and keep their signs.
+            var value = (long)lParam;
+            var x = unchecked((short)value);
+            var y = unchecked((short)(value >> 16));
+
+            return new Point(x, y);
+        }
+
+        // Hides the caret of a window until ShowCaret; the calls nest. Fails when the window owns no caret.
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool HideCaret(IntPtr hWnd);
+
         // Retrieves the monitor that contains a point, or the nearest monitor.
         [DllImport("user32.dll")]
         internal static extern IntPtr MonitorFromPoint(NativePoint pt, uint dwFlags);
+
+        // Sends a message to a window and waits for its answer.
+        [DllImport("user32.dll")]
+        internal static extern IntPtr SendMessage(
+            IntPtr hWnd,
+            int msg,
+            IntPtr wParam,
+            IntPtr lParam
+        );
 
         // Brings a window to the foreground; allowed while this process received the last input.
         [DllImport("user32.dll")]
@@ -159,6 +240,20 @@ namespace G4.Recorders.Uia.Domain.Overlays
             int cx,
             int cy,
             uint uFlags);
+
+        // Applies a visual style class to a window, such as the dark scrollbars of DarkMode_Explorer; two null names
+        // restore the default style. Returns an HRESULT.
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        internal static extern int SetWindowTheme(
+            IntPtr hwnd,
+            string pszSubAppName,
+            string pszSubIdList
+        );
+
+        // Shows the caret of a window that HideCaret hid.
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool ShowCaret(IntPtr hWnd);
 
         /// <summary>
         /// Tests whether any mouse button is held at this moment.
