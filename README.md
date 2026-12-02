@@ -267,6 +267,10 @@ See [SignalR Client Examples](#signalr-client-examples) for Python, JavaScript, 
 
 ## Chromium Recorder — Browser Recorder
 
+> **Docker sandbox:** only the Chromium recorder runs inside the Docker sandbox. The desktop (UIA), SAP and Android
+> recorders run on a Windows machine or a device outside it, until running them in a container is technically
+> possible.
+
 Chromium Recorder listens on **`http://localhost:9956`**. Unlike UIA Recorder, it does not capture anything by itself — a **Chromium recorder extension** running in a browser produces the events.
 
 ### How It Works
