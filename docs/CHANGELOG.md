@@ -4,6 +4,12 @@ All notable user-visible changes to the G4 recorders are listed here. The format
 
 ## Unreleased
 
+### Changed
+
+- The README states that only the Chromium recorder runs inside the Docker sandbox.
+
+## 2026.12.01.19
+
 ### Added
 
 - Every recorder serves one shared recorder contract over REST and MCP. The UIA and SAP recorders serve all of it.
