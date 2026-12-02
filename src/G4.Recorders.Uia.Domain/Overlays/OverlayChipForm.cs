@@ -14,13 +14,22 @@ namespace G4.Recorders.Uia.Domain.Overlays
     /// application keeps keyboard focus while the chip is shown. A left click raises <see cref="Pressed"/> with the mode
     /// of the clicked part, which opens the builder in that mode. The overlay UI thread owns the instance, sets its
     /// parts and size for the DPI of the monitor it appears on through <see cref="SetModes"/>, and positions it in
-    /// physical pixels.
+    /// physical pixels. The chip is painted in the G4 style: a dark surface with captions, dividers and outline in the
+    /// frame color, and the part under the pointer filled with that color. With Windows High Contrast on, the system
+    /// colors replace both.
     /// </remarks>
     internal sealed class OverlayChipForm : Form
     {
         #region *** Constants    ***
         // Holds the chip font size in points at 100% scaling.
         private const float FontPoints = 9f;
+
+        // Holds the HSL lightness at or above which a frame color carries dark text and reads on the dark chip surface.
+        // The default electric blue and the former orange both sit at 0.5; navy and other deep colors fall below it.
+        private const float LightColorThreshold = 0.4f;
+
+        // Identifies no chip part, matching the value OverlayPlacement.FindPartIndex returns for a chip without parts.
+        private const int NoPart = -1;
 
         // Holds the horizontal padding around each caption in pixels at 100% scaling.
         private const int PaddingX = 8;
@@ -30,11 +39,21 @@ namespace G4.Recorders.Uia.Domain.Overlays
         #endregion
 
         #region *** Fields       ***
+        // Holds the color of the captions, dividers, outline and hovered part: the frame color, or the system
+        // highlight in High Contrast.
+        private Color _accent = OverlayTheme.G4.Accent;
+
         // Holds the caption font for the current monitor scale; replaced when the scale changes.
         private Font _font;
 
+        // Holds the index of the part under the pointer, or NoPart when the pointer is not over the chip.
+        private int _hoveredIndex = NoPart;
+
         // Holds the modes of the shown parts, left to right, as the overlay set them.
         private string[] _modes = [];
+
+        // Holds the palette of the current show; the G4 palette until the first show.
+        private OverlayPalette _palette = OverlayTheme.G4;
 
         // Holds the width of each shown part in physical pixels, in the order of the modes.
         private int[] _partWidths = [];
@@ -59,7 +78,6 @@ namespace G4.Recorders.Uia.Domain.Overlays
             Cursor = Cursors.Hand;
             DoubleBuffered = true;
             FormBorderStyle = FormBorderStyle.None;
-            ForeColor = Color.White;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
             TopMost = true;
@@ -120,11 +138,14 @@ namespace G4.Recorders.Uia.Domain.Overlays
         /// Shows the chip at the given bounds without activating it.
         /// </summary>
         /// <param name="bounds">The chip bounds in physical pixels, sized by <see cref="SetModes"/>.</param>
-        /// <param name="color">The chip background, which matches the frame.</param>
+        /// <param name="color">The frame color, which the chip uses for its captions, dividers and outline.</param>
         internal void ShowChip(Rectangle bounds, Color color)
         {
-            // Paint with the frame color so the chip reads as part of the frame.
-            BackColor = color;
+            // Read the palette for this show, and use the frame color as the accent so the chip reads as part of the
+            // frame; High Contrast uses the system highlight instead, which keeps the captions readable.
+            _palette = OverlayTheme.GetPalette();
+            _accent = _palette.IsHighContrast ? _palette.Accent : color;
+            BackColor = _palette.Surface;
 
             // Show at the bounds first, because the first WinForms show applies the stored bounds.
             if (!Visible)
@@ -158,6 +179,22 @@ namespace G4.Recorders.Uia.Domain.Overlays
         }
 
         /// <inheritdoc />
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            // Unlight every part when the pointer leaves the chip.
+            base.OnMouseLeave(e);
+            SetHoveredIndex(index: NoPart);
+        }
+
+        /// <inheritdoc />
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            // Light the part under the pointer, so the user sees which builder a click opens.
+            base.OnMouseMove(e);
+            SetHoveredIndex(index: OverlayPlacement.FindPartIndex(partWidths: _partWidths, x: e.X));
+        }
+
+        /// <inheritdoc />
         protected override void OnMouseUp(MouseEventArgs e)
         {
             // Open the builder on a left click; other buttons do nothing.
@@ -178,33 +215,63 @@ namespace G4.Recorders.Uia.Domain.Overlays
         /// <inheritdoc />
         protected override void OnPaint(PaintEventArgs e)
         {
-            // Draw each caption centered in its part, left to right.
+            // Pick the caption colors: the accent on the surface, unless the accent is too dark to read there, and a
+            // contrasting text on the accent fill of the hovered part.
             base.OnPaint(e);
             var font = _font ?? Font;
             var bounds = ClientRectangle;
-            using var pen = new Pen(color: ControlPaint.Dark(BackColor));
+            var isAccentReadable = _palette.IsHighContrast || TestLightColor(_accent);
+            var captionColor = isAccentReadable ? _accent : _palette.Text;
+            var hoveredColor = GetFillTextColor();
+            const TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.NoPadding;
+            using var pen = new Pen(_accent);
+            using var fill = new SolidBrush(_accent);
+
+            // Draw each part left to right: the hovered one filled with the accent, then its centered caption, then a
+            // divider before every part but the first, so the parts read apart.
             var left = 0;
             for (var index = 0; index < _modes.Length && index < _partWidths.Length; index++)
             {
-                // Paint the caption, then a darker divider before every part but the first, so the parts read apart.
-                var part = new Rectangle(x: left, y: 0, width: _partWidths[index], height: bounds.Height);
+                var width = _partWidths[index];
+                var part = new Rectangle(x: left, y: 0, width, height: bounds.Height);
+                var isHovered = index == _hoveredIndex;
+                if (isHovered)
+                {
+                    e.Graphics.FillRectangle(fill, part);
+                }
+
                 TextRenderer.DrawText(
                     dc: e.Graphics,
                     text: GetCaption(_modes[index]),
                     font: font,
                     bounds: part,
-                    foreColor: ForeColor,
-                    flags: TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    foreColor: isHovered ? hoveredColor : captionColor,
+                    flags
+                );
                 if (index > 0)
                 {
                     e.Graphics.DrawLine(pen, x1: left, y1: 0, x2: left, y2: bounds.Height);
                 }
 
-                left += _partWidths[index];
+                left += width;
             }
 
-            // Outline the whole chip, which separates it from light backgrounds.
-            e.Graphics.DrawRectangle(pen, x: 0, y: 0, width: bounds.Width - 1, height: bounds.Height - 1);
+            // Outline the whole chip in the accent, which ties it to the frame and separates it from any background.
+            var outlineSize = new Size(width: bounds.Width - 1, height: bounds.Height - 1);
+            var outline = new Rectangle(location: Point.Empty, size: outlineSize);
+            e.Graphics.DrawRectangle(pen, outline);
+        }
+
+        /// <inheritdoc />
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            // Forget the hovered part when the chip hides, so the next chip starts unlit.
+            base.OnVisibleChanged(e);
+            if (!Visible)
+            {
+                _hoveredIndex = NoPart;
+            }
         }
 
         /// <inheritdoc />
@@ -226,10 +293,43 @@ namespace G4.Recorders.Uia.Domain.Overlays
             base.WndProc(ref m);
         }
 
+        // Gets the caption color for a part filled with the accent: the palette's dark text on a light accent and white
+        // on a dark one, so a configured frame color never hides the caption; High Contrast uses its own pair.
+        private Color GetFillTextColor()
+        {
+            // Keep the system pair in High Contrast, which Windows guarantees to be readable.
+            if (_palette.IsHighContrast)
+            {
+                return _palette.AccentText;
+            }
+
+            return TestLightColor(_accent) ? _palette.AccentText : Color.White;
+        }
+
+        // Sets the hovered part and repaints the chip when it changed.
+        private void SetHoveredIndex(int index)
+        {
+            // Skip the repaint while the pointer stays on the same part, because mouse moves repeat.
+            if (_hoveredIndex == index)
+            {
+                return;
+            }
+
+            _hoveredIndex = index;
+            Invalidate();
+        }
+
         // Returns the caption of a mode's part, which names the action the part starts.
         private static string GetCaption(string mode)
         {
             return mode == OverlayBuilderModes.Wait ? "+ Wait" : "+ Assert";
+        }
+
+        // Tests whether a color is light enough to carry dark text and to read on the dark chip surface.
+        private static bool TestLightColor(Color color)
+        {
+            // Compare the HSL lightness with the threshold.
+            return color.GetBrightness() >= LightColorThreshold;
         }
         #endregion
     }

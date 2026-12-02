@@ -3,7 +3,7 @@
 		"Target": "Hover",
 		"Frame": {
 			"Enabled": true,
-			"Color": "#FF6A00",
+			"Color": "#00B4FF",
 			"Thickness": 2,
 			"ExcludeFromCapture": true
 		},
