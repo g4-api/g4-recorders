@@ -5,7 +5,7 @@ using System.Windows.Forms;
 namespace G4.Recorders.Uia.Domain.Overlays
 {
     /// <summary>
-    /// Supplies the overlay palette and applies it to the title bar of the builder window.
+    /// Supplies the overlay palette and squares the frame of the builder window.
     /// </summary>
     /// <remarks>
     /// The G4 palette copies the G4 designer theme of the Hub (<c>designer-blueprint-parameters-g4.css</c>), so the
@@ -15,8 +15,11 @@ namespace G4.Recorders.Uia.Domain.Overlays
     internal static class OverlayTheme
     {
         #region *** Constants    ***
-        // Tells DWM to use its own color for a caption, border or title attribute.
-        private const int DwmColorDefault = unchecked((int)0xFFFFFFFF);
+        // Tells DWM to draw no border around a window (Windows 11 and later).
+        private const int DwmColorNone = unchecked((int)0xFFFFFFFE);
+
+        // Tells DWM never to round the corners of a window (Windows 11 and later).
+        private const int DwmCornerDoNotRound = 1;
         #endregion
 
         #region *** Properties   ***
@@ -24,38 +27,28 @@ namespace G4.Recorders.Uia.Domain.Overlays
         /// Gets the G4 palette, which mirrors the G4 designer theme.
         /// </summary>
         /// <remarks>
-        /// Muted text uses <c>#8796A6</c>, one step lighter than the theme gray <c>#607080</c>, because the overlay
-        /// draws it at 9 points on the dark window, where the theme gray stays below a 4.5:1 contrast ratio.
+        /// Electric blue is the accent only. Borders at rest use the theme gray <c>#607080</c>, which keeps a 3:1
+        /// contrast with the dark surfaces, and the highlighted list row uses the theme menu hover color
+        /// <c>#1A1A2A</c> with the regular text. Muted text uses <c>#8796A6</c>, one step lighter than the theme gray,
+        /// because the overlay draws disabled captions at 9 points, where the theme gray stays below 4.5:1.
         /// </remarks>
         internal static OverlayPalette G4 { get; } = new()
         {
             Accent = ColorTranslator.FromHtml(htmlColor: "#00B4FF"),
             AccentText = ColorTranslator.FromHtml(htmlColor: "#050508"),
             Background = ColorTranslator.FromHtml(htmlColor: "#0A0A14"),
-            Border = ColorTranslator.FromHtml(htmlColor: "#0077B6"),
-            FocusedText = ColorTranslator.FromHtml(htmlColor: "#FFFFFF"),
+            Border = ColorTranslator.FromHtml(htmlColor: "#607080"),
             Header = ColorTranslator.FromHtml(htmlColor: "#050508"),
-            HighlightBackground = ColorTranslator.FromHtml(htmlColor: "#0A0A14"),
-            HighlightText = ColorTranslator.FromHtml(htmlColor: "#00B4FF"),
+            HighlightBackground = ColorTranslator.FromHtml(htmlColor: "#1A1A2A"),
+            HighlightText = ColorTranslator.FromHtml(htmlColor: "#B8CCD8"),
             IsHighContrast = false,
             MutedText = ColorTranslator.FromHtml(htmlColor: "#8796A6"),
             Surface = ColorTranslator.FromHtml(htmlColor: "#11111C"),
-            Text = ColorTranslator.FromHtml(htmlColor: "#B8CCD8"),
-            TitleText = ColorTranslator.FromHtml(htmlColor: "#00B4FF")
+            Text = ColorTranslator.FromHtml(htmlColor: "#B8CCD8")
         };
         #endregion
 
         #region *** Methods      ***
-        /// <summary>
-        /// Converts a color to a Win32 <c>COLORREF</c> value, which stores red, green and blue from the low byte up.
-        /// </summary>
-        /// <param name="color">The color to convert; its alpha is ignored.</param>
-        /// <returns>The <c>COLORREF</c> value.</returns>
-        internal static int ConvertToColorReference(Color color)
-        {
-            return color.R | (color.G << 8) | (color.B << 16);
-        }
-
         /// <summary>
         /// Gets the palette for the current Windows setting: the High Contrast palette when High Contrast is on, and the
         /// G4 palette otherwise.
@@ -81,7 +74,8 @@ namespace G4.Recorders.Uia.Domain.Overlays
         /// </summary>
         /// <returns>A palette that maps every role to a system color.</returns>
         /// <remarks>
-        /// The palette is created on every call, because the system colors change with the High Contrast theme.
+        /// The palette is created on every call, because the system colors change with the High Contrast theme. The
+        /// title bar uses the window color, so the regular text stays readable on it.
         /// </remarks>
         internal static OverlayPalette NewHighContrastPalette()
         {
@@ -91,49 +85,37 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 AccentText = SystemColors.HighlightText,
                 Background = SystemColors.Window,
                 Border = SystemColors.WindowText,
-                FocusedText = SystemColors.WindowText,
-                Header = SystemColors.ActiveCaption,
+                Header = SystemColors.Window,
                 HighlightBackground = SystemColors.Highlight,
                 HighlightText = SystemColors.HighlightText,
                 IsHighContrast = true,
                 MutedText = SystemColors.GrayText,
                 Surface = SystemColors.Window,
-                Text = SystemColors.WindowText,
-                TitleText = SystemColors.WindowText
+                Text = SystemColors.WindowText
             };
         }
 
         /// <summary>
-        /// Colors the title bar and the border of a window with a palette, or gives them back to Windows for a High
-        /// Contrast palette.
+        /// Gives a borderless window square corners and no system border.
         /// </summary>
         /// <param name="handle">The window handle.</param>
-        /// <param name="palette">The palette in effect.</param>
         /// <remarks>
-        /// Uses the DWM window attributes. Windows 11 applies all of them; Windows 10 applies only the dark mode switch
-        /// and ignores the colors, so the call never fails the builder. The results are not checked for the same reason.
+        /// Uses the DWM window attributes of Windows 11. Earlier versions neither round nor outline a borderless window
+        /// and reject the attributes, so the results are not checked and the call never fails the builder.
         /// </remarks>
-        internal static void SetTitleBar(IntPtr handle, OverlayPalette palette)
+        internal static void SetSquareFrame(IntPtr handle)
         {
-            // Require the palette, because every attribute below is read from it.
-            ArgumentNullException.ThrowIfNull(argument: palette);
-
-            // Ask for the dark caption only with the G4 palette; High Contrast keeps the system caption and colors.
-            var isThemed = !palette.IsHighContrast;
-            var darkMode = isThemed ? 1 : 0;
-            var caption = isThemed ? ConvertToColorReference(palette.Header) : DwmColorDefault;
-            var border = isThemed ? ConvertToColorReference(palette.Border) : DwmColorDefault;
-            var text = isThemed ? ConvertToColorReference(palette.Text) : DwmColorDefault;
-
-            // Apply the switch first, then the colors, which override the dark caption on Windows 11.
+            // Turn off the rounded corners first, then the one-pixel system border that comes with them.
             SetAttribute(
                 handle,
-                attribute: OverlayNativeMethods.DwmaUseImmersiveDarkMode,
-                value: darkMode
+                attribute: OverlayNativeMethods.DwmaWindowCornerPreference,
+                value: DwmCornerDoNotRound
             );
-            SetAttribute(handle, attribute: OverlayNativeMethods.DwmaCaptionColor, value: caption);
-            SetAttribute(handle, attribute: OverlayNativeMethods.DwmaBorderColor, value: border);
-            SetAttribute(handle, attribute: OverlayNativeMethods.DwmaTextColor, value: text);
+            SetAttribute(
+                handle,
+                attribute: OverlayNativeMethods.DwmaBorderColor,
+                value: DwmColorNone
+            );
 
             return;
 
@@ -141,7 +123,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
             static void SetAttribute(IntPtr handle, int attribute, int value)
             {
                 // Pass the value by reference with its size, as DwmSetWindowAttribute expects, and discard the HRESULT,
-                // because Windows 10 rejects the color attributes and the default title bar is an acceptable outcome.
+                // because Windows 10 rejects these attributes and its square, borderless window is the wanted outcome.
                 _ = OverlayNativeMethods.DwmSetWindowAttribute(
                     hwnd: handle,
                     dwAttribute: attribute,

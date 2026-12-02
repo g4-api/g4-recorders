@@ -14,7 +14,9 @@ namespace G4.Recorders.Uia.Domain.Overlays
     /// </summary>
     /// <remarks>
     /// The builder paints itself with the overlay palette from <see cref="OverlayTheme"/>: the G4 theme, or the system
-    /// colors when Windows High Contrast is on, read again each time it opens.
+    /// colors when Windows High Contrast is on, read again each time it opens. It is a borderless window with square
+    /// corners, a soft shadow and its own title bar, whose close button the Windows title bar could not place evenly;
+    /// dragging the title bar moves it, and with High Contrast on it draws a one-pixel border in the border color.
     /// The overlay opens the builder from a chip part, in that part's mode, gives it keyboard focus, and restores the
     /// previous foreground window when it closes. Both modes use the same assertion vocabulary; the wait mode adds a
     /// timeout row prefilled from the wait settings. <c>Add</c> sends the step and closes, <c>Add another</c> sends and
@@ -27,8 +29,18 @@ namespace G4.Recorders.Uia.Domain.Overlays
     internal sealed class AssertionBuilderForm : Form
     {
         #region *** Constants    ***
+        // Holds the space between the window edges and the content in pixels at 100% scaling; the title starts at the
+        // same distance from the left edge.
+        private const int ContentPadding = 12;
+
         // Holds the input width in pixels at 100% scaling; WinForms scales it with the monitor DPI.
         private const int InputWidth = 260;
+
+        // Holds the margin of each button: a gap on the left only, so the last button ends at the right content edge.
+        private static readonly Padding ButtonMargin = new(left: 6, top: 3, right: 0, bottom: 3);
+
+        // Holds the margin of each input: no gap on the right, so every input ends at the right content edge.
+        private static readonly Padding InputMargin = new(left: 3, top: 3, right: 0, bottom: 3);
         #endregion
 
         #region *** Fields       ***
@@ -107,6 +119,9 @@ namespace G4.Recorders.Uia.Domain.Overlays
         // Labels the timeout box; shown together with it in the wait mode only.
         private readonly Label _timeoutLabel;
 
+        // Shows the window title and the close button, and moves the window when the user drags it.
+        private readonly OverlayTitleBar _titleBar;
+
         /// <summary>
         /// Occurs when the user adds an assertion or a wait with <c>Add</c> or <c>Add another</c>.
         /// </summary>
@@ -130,23 +145,34 @@ namespace G4.Recorders.Uia.Domain.Overlays
         /// </summary>
         public AssertionBuilderForm()
         {
-            // Configure a small topmost tool window that sizes itself to its content and scales with the monitor DPI.
+            // Configure a small topmost borderless window that sizes itself to its content and scales with the monitor
+            // DPI; the title bar below replaces the Windows one. The maximize box stays off, so a double click on the
+            // title bar never maximizes the window.
             AutoScaleDimensions = new SizeF(width: 96f, height: 96f);
             AutoScaleMode = AutoScaleMode.Dpi;
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
             Font = new Font(familyName: "Segoe UI", emSize: 9f);
-            FormBorderStyle = FormBorderStyle.FixedToolWindow;
+            FormBorderStyle = FormBorderStyle.None;
             MaximizeBox = false;
             MinimizeBox = false;
-            Padding = new Padding(left: 12, top: 10, right: 12, bottom: 12);
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
-            Text = "Add assertion";
             TopMost = true;
+
+            // Create the title bar, whose title follows the window text and whose close button hides the window.
+            _titleBar = new OverlayTitleBar
+            {
+                Dock = DockStyle.Top,
+                Padding = new Padding(left: ContentPadding, top: 0, right: 0, bottom: 0)
+            };
+
+            // Set the title only after the bar exists, because OnTextChanged copies it to the bar.
+            Text = "Add assertion";
 
             // Create the inputs; the condition and operator lists only accept configured values, and each input carries
             // its caption as its accessible name, because the themed inputs sit inside panels the labels cannot name.
+            // Every caption starts at the left content edge and every input ends at the right one.
             _targetLabel = new Label
             {
                 AutoSize = true,
@@ -155,31 +181,54 @@ namespace G4.Recorders.Uia.Domain.Overlays
             };
             _headerDivider = NewDivider();
             _conditionLabel = NewFieldLabel(text: "Condition");
-            _conditionBox = new OverlayComboBox { AccessibleName = "Condition", Width = InputWidth };
+            _conditionBox = new OverlayComboBox
+            {
+                AccessibleName = "Condition",
+                Margin = InputMargin,
+                Width = InputWidth
+            };
             _operatorLabel = NewFieldLabel(text: "Operator");
-            _operatorBox = new OverlayComboBox { AccessibleName = "Operator", Width = InputWidth };
+            _operatorBox = new OverlayComboBox
+            {
+                AccessibleName = "Operator",
+                Margin = InputMargin,
+                Width = InputWidth
+            };
             _attributeLabel = NewFieldLabel(text: "Attribute");
-            _attributeBox = new OverlayTextField { Width = InputWidth };
+            _attributeBox = new OverlayTextField { Margin = InputMargin, Width = InputWidth };
             _attributeBox.TextBox.AccessibleName = "Attribute";
             _expectedLabel = NewFieldLabel(text: "Expected");
-            _expectedBox = new OverlayTextField { Width = InputWidth };
+            _expectedBox = new OverlayTextField { Margin = InputMargin, Width = InputWidth };
             _expectedBox.TextBox.AccessibleName = "Expected";
+
+            // Create the current value under Expected; Reset moves its left edge onto the text of the inputs.
             _actualLabel = new Label
             {
                 AutoSize = true,
-                Margin = new Padding(left: 3, top: 0, right: 3, bottom: 4),
+                Margin = new Padding(left: InputMargin.Left, top: 0, right: 0, bottom: 4),
                 MaximumSize = new Size(width: InputWidth, height: 0)
             };
             _timeoutLabel = NewFieldLabel(text: "Timeout (ms)");
-            _timeoutBox = new OverlayNumberField { Increment = 1000, Value = 10000, Width = InputWidth };
+            _timeoutBox = new OverlayNumberField
+            {
+                Increment = 1000,
+                Margin = InputMargin,
+                Value = 10000,
+                Width = InputWidth
+            };
             _timeoutBox.TextBox.AccessibleName = "Timeout in milliseconds";
             _footerDivider = NewDivider();
-            _addButton = new OverlayButton { IsPrimary = true, Text = "Add" };
-            _addAnotherButton = new OverlayButton { Text = "Add another" };
-            _cancelButton = new OverlayButton { DialogResult = DialogResult.Cancel, Text = "Cancel" };
+            _addButton = new OverlayButton { IsPrimary = true, Margin = ButtonMargin, Text = "Add" };
+            _addAnotherButton = new OverlayButton { Margin = ButtonMargin, Text = "Add another" };
+            _cancelButton = new OverlayButton
+            {
+                DialogResult = DialogResult.Cancel,
+                Margin = ButtonMargin,
+                Text = "Cancel"
+            };
 
-            // Lay the buttons out right to left, so the primary Add ends the row, next to Add another, and Cancel starts
-            // it; the tab order follows the same sequence from Add.
+            // Lay the buttons out right to left, so the primary Add ends the row at the right content edge, next to Add
+            // another, and Cancel starts it; the tab order follows the same sequence from Add.
             var buttons = new FlowLayoutPanel
             {
                 AutoSize = true,
@@ -189,9 +238,20 @@ namespace G4.Recorders.Uia.Domain.Overlays
             };
             buttons.Controls.AddRange([_addButton, _addAnotherButton, _cancelButton]);
 
-            // Lay the rows out: the element name and a divider, the label and input rows with the live value under
-            // Expected, the wait timeout, then a divider and the buttons.
-            var layout = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Dock = DockStyle.Fill };
+            // Lay the rows out inside the content padding: the element name and a divider, the label and input rows
+            // with the live value under Expected, the wait timeout, then a divider and the buttons.
+            var layout = new TableLayoutPanel
+            {
+                AutoSize = true,
+                ColumnCount = 2,
+                Dock = DockStyle.Fill,
+                Padding = new Padding(
+                    left: ContentPadding,
+                    top: 10,
+                    right: ContentPadding,
+                    bottom: ContentPadding
+                )
+            };
             layout.Controls.Add(_targetLabel, column: 0, row: 0);
             layout.SetColumnSpan(_targetLabel, value: 2);
             layout.Controls.Add(_headerDivider, column: 0, row: 1);
@@ -211,7 +271,11 @@ namespace G4.Recorders.Uia.Domain.Overlays
             layout.SetColumnSpan(_footerDivider, value: 2);
             layout.Controls.Add(buttons, column: 0, row: 9);
             layout.SetColumnSpan(buttons, value: 2);
+
+            // Add the content before the title bar, because WinForms docks the last added control first, which puts the
+            // title bar at the top and the content below it.
             Controls.Add(layout);
+            Controls.Add(_titleBar);
 
             // Wire the keyboard defaults and the input events.
             AcceptButton = _addButton;
@@ -219,6 +283,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
             _addButton.Click += (_, _) => AddAssertion(isClosing: true);
             _addAnotherButton.Click += (_, _) => AddAssertion(isClosing: false);
             _cancelButton.Click += (_, _) => Hide();
+            _titleBar.CloseClicked += (_, _) => Hide();
             _conditionBox.SelectedIndexChanged += (_, _) => UpdateCondition();
             _attributeBox.TextBox.Leave += (_, _) => RequestValue();
             _attributeBox.TextBox.TextChanged += (_, _) => UpdateButtons();
@@ -226,6 +291,22 @@ namespace G4.Recorders.Uia.Domain.Overlays
 
             // Paint with the G4 palette until the first session reads the Windows setting.
             SetPalette(palette: OverlayTheme.G4);
+        }
+        #endregion
+
+        #region *** Properties   ***
+        /// <inheritdoc />
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                // Give the borderless window the soft system shadow, which sets it apart from the application behind it
+                // without a border.
+                var parameters = base.CreateParams;
+                parameters.ClassStyle |= OverlayNativeMethods.CsDropShadow;
+
+                return parameters;
+            }
         }
         #endregion
 
@@ -251,6 +332,13 @@ namespace G4.Recorders.Uia.Domain.Overlays
             _attributeBox.FieldHeight = _conditionBox.Height;
             _expectedBox.FieldHeight = _conditionBox.Height;
             _timeoutBox.FieldHeight = _conditionBox.Height;
+
+            // Start the current value where the text of the Expected box starts, measured from the scaled margin and
+            // font of that box, so the two stay aligned at the DPI of this session.
+            var textInset = OverlayGlyphs.GetTextInset(_expectedBox.Font.Height);
+            var actualMargin = _actualLabel.Margin;
+            actualMargin.Left = _expectedBox.Margin.Left + textInset;
+            _actualLabel.Margin = actualMargin;
 
             // Name the window and the condition row after the mode, and show the timeout row for a wait only, prefilled
             // with the suggested timeout so the default wait needs no typing.
@@ -318,9 +406,34 @@ namespace G4.Recorders.Uia.Domain.Overlays
         /// <inheritdoc />
         protected override void OnHandleCreated(EventArgs e)
         {
-            // Color the title bar as soon as the window exists, because DWM attributes need a handle.
+            // Square the corners and drop the system border as soon as the window exists, because DWM attributes need a
+            // handle.
             base.OnHandleCreated(e);
-            OverlayTheme.SetTitleBar(handle: Handle, palette: _palette);
+            OverlayTheme.SetSquareFrame(handle: Handle);
+        }
+
+        /// <inheritdoc />
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            // Draw a one-pixel border in the border color with High Contrast only, where the window needs a visible
+            // edge; the G4 window has none, and the padding keeps the border pixel free of child controls.
+            base.OnPaint(e);
+            if (!_palette.IsHighContrast)
+            {
+                return;
+            }
+
+            using var pen = new Pen(_palette.Border);
+            var outlineSize = new Size(width: ClientSize.Width - 1, height: ClientSize.Height - 1);
+            e.Graphics.DrawRectangle(pen, new Rectangle(location: Point.Empty, size: outlineSize));
+        }
+
+        /// <inheritdoc />
+        protected override void OnTextChanged(EventArgs e)
+        {
+            // Show the window text in the title bar, which replaces the Windows one.
+            base.OnTextChanged(e);
+            _titleBar.Text = Text;
         }
 
         /// <inheritdoc />
@@ -331,6 +444,26 @@ namespace G4.Recorders.Uia.Domain.Overlays
             if (!Visible)
             {
                 Dismissed?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        /// <inheritdoc />
+        protected override void WndProc(ref Message m)
+        {
+            // Let Windows answer first, then report a point of the title bar outside its close button as the caption,
+            // so dragging the bar moves the window; the bar passes those hit tests here.
+            base.WndProc(ref m);
+            var isClientHit = m.Msg == OverlayNativeMethods.WmNcHitTest && m.Result == OverlayNativeMethods.HtClient;
+            if (!isClientHit)
+            {
+                return;
+            }
+
+            // Turn a point on the title bar into the caption.
+            var point = PointToClient(OverlayNativeMethods.GetScreenPoint(m.LParam));
+            if (_titleBar.Bounds.Contains(point))
+            {
+                m.Result = new IntPtr(OverlayNativeMethods.HtCaption);
             }
         }
 
@@ -414,22 +547,24 @@ namespace G4.Recorders.Uia.Domain.Overlays
             _isPrefilling = false;
         }
 
-        // Paints the window, its captions, dividers and inputs with a palette, and colors the title bar to match.
+        // Paints the window, its title bar, captions, dividers and inputs with a palette.
         private void SetPalette(OverlayPalette palette)
         {
-            // Keep the palette for the title bar, which can only be colored once the window handle exists.
+            // Keep the palette for the High Contrast border, and keep its pixel free of child controls with High
+            // Contrast only, so the G4 title bar reaches the window edges.
             _palette = palette;
+            Padding = palette.IsHighContrast ? new Padding(all: 1) : Padding.Empty;
+            Invalidate();
 
-            // Color the window and the captions: regular text for the labels, the title color for the element name,
-            // muted text for the current value, and the border color for the dividers.
+            // Color the window and every caption with the one text color, which the labels take from the window, and
+            // the dividers with the border color.
             BackColor = palette.Background;
             ForeColor = palette.Text;
-            _targetLabel.ForeColor = palette.TitleText;
-            _actualLabel.ForeColor = palette.MutedText;
             _headerDivider.BackColor = palette.Border;
             _footerDivider.BackColor = palette.Border;
 
-            // Hand the palette to every themed input and button.
+            // Hand the palette to the title bar and every themed input and button.
+            _titleBar.SetPalette(palette);
             _conditionBox.SetPalette(palette);
             _operatorBox.SetPalette(palette);
             _attributeBox.SetPalette(palette);
@@ -438,12 +573,6 @@ namespace G4.Recorders.Uia.Domain.Overlays
             _addButton.SetPalette(palette);
             _addAnotherButton.SetPalette(palette);
             _cancelButton.SetPalette(palette);
-
-            // Color the title bar now when the window already exists; otherwise OnHandleCreated does it.
-            if (IsHandleCreated)
-            {
-                OverlayTheme.SetTitleBar(handle: Handle, palette);
-            }
         }
 
         // Enables Add and Add another only when the assertion is complete: a condition is selected and, when the
@@ -520,10 +649,17 @@ namespace G4.Recorders.Uia.Domain.Overlays
             };
         }
 
-        // Creates a field caption aligned with its input.
+        // Creates a field caption aligned with its input, starting at the left content edge like the title and the
+        // element name.
         private static Label NewFieldLabel(string text)
         {
-            return new Label { Anchor = AnchorStyles.Left, AutoSize = true, Text = text };
+            return new Label
+            {
+                Anchor = AnchorStyles.Left,
+                AutoSize = true,
+                Margin = new Padding(left: 0, top: 3, right: 3, bottom: 3),
+                Text = text
+            };
         }
         #endregion
 

@@ -194,13 +194,13 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
                 return (fill, _palette.Accent, _palette.AccentText);
             }
 
-            // Draw the secondary button on the surface, with the accent border and caption on hover or focus.
+            // Draw the secondary button on the surface with the regular text, and turn only its border to the accent on
+            // hover or focus.
             var isLit = _isHovered || Focused;
             var secondaryFill = _isPressed ? _palette.Background : _palette.Surface;
             var secondaryBorder = isLit ? _palette.Accent : _palette.Border;
-            var secondaryText = isHoverLit ? _palette.Accent : _palette.Text;
 
-            return (secondaryFill, secondaryBorder, secondaryText);
+            return (secondaryFill, secondaryBorder, _palette.Text);
         }
 
         // Sets the padding and the minimum size from the font height, so the button keeps its proportions at every DPI.

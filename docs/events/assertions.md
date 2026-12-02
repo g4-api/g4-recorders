@@ -37,17 +37,21 @@ Hover resolution ignores the recorder's own windows, so they never become a reco
 
 The chip and the builder use the G4 dark theme, the colors of the G4 designer.
 
-1. The chip is a dark surface with its captions, dividers and outline in the frame color. The part under the pointer
-   fills with the frame color, so it is clear which builder a click opens.
-2. The builder has a dark window and a dark title bar with a blue border. The element name is blue, and dividers
-   separate it from the inputs and the inputs from the buttons.
-3. Inputs and buttons are dark with a dim blue border that turns bright blue on hover and focus. `Add` is filled blue.
-   A disabled button is dimmed.
-4. The timeout field steps by 1000 with its arrow buttons, the Up and Down keys or the mouse wheel. It accepts typed
+1. The chip parts are tabs on the top edge of the frame, with no bottom border. They look and behave like the builder
+   buttons: a dark surface, a gray border and regular text. The part under the pointer gets a border in the frame
+   color, so it is clear which builder a click opens, and it darkens while pressed.
+2. The builder is a borderless dark window with square corners and a soft shadow. Its own title bar holds the title
+   and a close button, with the same space above, below and to the right of the button. Drag the title bar to move
+   the window.
+3. All text uses one light color. Electric blue is the accent only: the border of the input or button under the
+   pointer or with focus, and the filled `Add` button. Borders at rest are gray. A disabled button is dimmed.
+4. Every input starts its text at the same distance from its left border. The lists and the timeout field use the same
+   caret icons.
+5. The timeout field steps by 1000 with its arrow buttons, the Up and Down keys or the mouse wheel. It accepts typed
    digits only.
 
-Windows 11 colors the title bar and the border. Windows 10 shows its own dark title bar. When Windows High Contrast is
-on, the chip and the builder use the High Contrast colors instead, read again each time they open.
+When Windows High Contrast is on, the chip and the builder use the High Contrast colors instead, read again each time
+they open, and the builder gets a one-pixel border.
 
 ## Configuration file
 
@@ -90,7 +94,7 @@ The recorder reloads the file when it changes.
 | --- | --- | --- |
 | `Target` | `Hover` | `Hover` follows the pointer, `Focused` follows keyboard focus, and `Both` follows whichever changed last. |
 | `Frame:Enabled` | `true` | Draws the frame. |
-| `Frame:Color` | `#00B4FF` | The frame color, as an HTML color. The chip uses it for its outline and captions. |
+| `Frame:Color` | `#00B4FF` | The frame color, as an HTML color. The chip uses it for the border of the part under the pointer. |
 | `Frame:Thickness` | `2` | The frame line in physical pixels, from 1 to 20. |
 | `Frame:ExcludeFromCapture` | `true` | Hides the frame, the chip and the builder from screenshots and screen recordings. |
 | `Assertions:Enabled` | `true` | Offers the `+ Assert` part. |

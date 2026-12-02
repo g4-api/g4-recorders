@@ -87,7 +87,8 @@ assertion step, and `+ Wait` records a wait step with a timeout. All of this is 
    off.
 3. Set `G4:Assertions:WaitMilliseconds` to change how long the pointer rests before the chip appears.
 4. Set `G4:Waits:TimeoutMilliseconds` to change the timeout the wait builder suggests. It has no upper limit.
-5. Set `G4:Frame:Color` to change the frame and chip color. The default is the G4 electric blue, `#00B4FF`.
+5. Set `G4:Frame:Color` to change the frame color, which also outlines the chip part under the pointer. The default is
+   the G4 electric blue, `#00B4FF`.
 6. Set `G4:Frame:ExcludeFromCapture` to `false` when the frame and the chip must show in a screen recording.
 7. Save the file. The recorder reloads it without a restart.
 

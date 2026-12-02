@@ -2,6 +2,19 @@
 
 All notable user-visible changes to the G4 recorders are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Changed
+
+- The UIA recorder's chip and builder use one text color, and electric blue only as the hover and focus accent and
+  the filled `Add` button; borders at rest are gray. Every input starts its text at the same inset, and the lists and
+  the timeout field share the same caret icons.
+- The builder is a borderless window with square corners and its own title bar, whose close button keeps the same
+  distance from the top, the bottom and the right edge. Drag the title bar to move the window.
+- The chip parts are tabs on the frame that look and behave like the builder buttons: regular text, a border in the
+  frame color under the pointer, and a click only when the press and the release fall on the same part. See
+  [Recorded assertions and waits](events/assertions.md#look).
+
 ## 2026.12.02.20
 
 ### Changed
