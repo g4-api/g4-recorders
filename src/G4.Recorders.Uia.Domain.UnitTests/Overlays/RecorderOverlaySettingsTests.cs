@@ -219,7 +219,7 @@ namespace G4.Recorders.Uia.Domain.UnitTests.Overlays
             // Assert: every value falls back or is clamped, and the usable condition remains.
             Assert.AreEqual(RecorderTargetModes.Hover, settings.Target);
             Assert.IsTrue(settings.Frame.Enabled);
-            Assert.AreEqual("#FF6A00", settings.Frame.Color);
+            Assert.AreEqual("#00B4FF", settings.Frame.Color);
             Assert.AreEqual(20, settings.Frame.Thickness);
             Assert.AreEqual(250, settings.Assertions.WaitMilliseconds);
             Assert.HasCount(1, settings.Assertions.Conditions);

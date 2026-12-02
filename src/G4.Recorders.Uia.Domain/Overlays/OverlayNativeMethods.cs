@@ -21,6 +21,18 @@ namespace G4.Recorders.Uia.Domain.Overlays
         // Selects the per-monitor DPI awareness (version 2) for the overlay thread, so window positions are physical.
         internal static readonly IntPtr PerMonitorAwareV2 = new(-4);
 
+        // Selects the DWM attribute that sets the window border color (Windows 11 and later).
+        internal const int DwmaBorderColor = 34;
+
+        // Selects the DWM attribute that sets the title bar color (Windows 11 and later).
+        internal const int DwmaCaptionColor = 35;
+
+        // Selects the DWM attribute that sets the title text color (Windows 11 and later).
+        internal const int DwmaTextColor = 36;
+
+        // Selects the DWM attribute that switches the title bar to its dark variant (Windows 10 20H1 and later).
+        internal const int DwmaUseImmersiveDarkMode = 20;
+
         // Makes a layered window use one constant alpha value.
         internal const uint LwaAlpha = 0x02;
 
@@ -71,6 +83,15 @@ namespace G4.Recorders.Uia.Domain.Overlays
         #endregion
 
         #region *** Methods      ***
+        // Sets a DWM attribute of a window, such as its title bar color; returns an HRESULT.
+        [DllImport("dwmapi.dll")]
+        internal static extern int DwmSetWindowAttribute(
+            IntPtr hwnd,
+            int dwAttribute,
+            ref int pvAttribute,
+            int cbAttribute
+        );
+
         // Reads the state of a key or mouse button at the moment of the call, independent of any message queue.
         [DllImport("user32.dll")]
         internal static extern short GetAsyncKeyState(int vKey);
