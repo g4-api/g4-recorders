@@ -11,9 +11,11 @@ All notable user-visible changes to the G4 recorders are listed here. The format
   the timeout field share the same caret icons.
 - The builder is a borderless window with square corners and its own title bar, whose close button keeps the same
   distance from the top, the bottom and the right edge. Drag the title bar to move the window.
-- The chip parts are tabs on the frame that look and behave like the builder buttons: regular text, a border in the
-  frame color under the pointer, and a click only when the press and the release fall on the same part. See
+- The chip parts look and behave like the builder buttons: regular text, a closed border that takes the frame color
+  under the pointer, and a click only when the press and the release fall on the same part. See
   [Recorded assertions and waits](events/assertions.md#look).
+- The builder shows the current value in a read-only, monospace box four lines high that never wraps lines. A long or
+  multi-line value scrolls instead of growing the window, with a scrollbar only in the direction it overflows.
 
 ## 2026.12.02.20
 

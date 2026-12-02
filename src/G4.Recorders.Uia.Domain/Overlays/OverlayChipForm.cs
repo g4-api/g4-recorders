@@ -14,11 +14,11 @@ namespace G4.Recorders.Uia.Domain.Overlays
     /// application keeps keyboard focus while the chip is shown. A left click raises <see cref="Pressed"/> with the mode
     /// of the clicked part, which opens the builder in that mode. The overlay UI thread owns the instance, sets its
     /// parts and size for the DPI of the monitor it appears on through <see cref="SetModes"/>, and positions it in
-    /// physical pixels. The parts are tabs that sit on the top edge of the frame, so the chip has no bottom border, and
-    /// they look and behave like the secondary builder buttons: the surface with a border and a regular caption in the
-    /// text color, the border of the part under the pointer in the frame color, and a darker fill while pressed. As
-    /// with a button, a click counts only when the press and the release fall on the same part. With Windows High
-    /// Contrast on, the system colors replace the palette and the system highlight replaces the frame color.
+    /// physical pixels. The parts sit on the top edge of the frame and look and behave like the secondary builder
+    /// buttons: the surface with a closed border and a regular caption in the text color, the whole border of the part
+    /// under the pointer in the frame color, and a darker fill while pressed. As with a button, a click counts only
+    /// when the press and the release fall on the same part. With Windows High Contrast on, the system colors replace
+    /// the palette and the system highlight replaces the frame color.
     /// </remarks>
     internal sealed class OverlayChipForm : Form
     {
@@ -259,13 +259,13 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 );
             }
 
-            // Outline the chip and divide its parts in the border color, open at the bottom, where the chip sits on
-            // the frame like a row of tabs.
+            // Outline the whole chip and divide its parts in the border color, so every part reads as a button with a
+            // closed border; DrawRectangle covers its width and height plus one pixel, so both are one pixel short.
             var right = ClientSize.Width - 1;
+            var bottom = ClientSize.Height - 1;
             var height = ClientSize.Height;
             using var borderPen = new Pen(_palette.Border);
-            var chipEdges = Rectangle.FromLTRB(left: 0, top: 0, right, bottom: height);
-            WriteTabEdges(e.Graphics, borderPen, edges: chipEdges);
+            e.Graphics.DrawRectangle(borderPen, Rectangle.FromLTRB(left: 0, top: 0, right, bottom));
             for (var index = 1; index < _partWidths.Length; index++)
             {
                 var divider = GetPartBounds(partWidths: _partWidths, index, height).Left;
@@ -282,13 +282,13 @@ namespace G4.Recorders.Uia.Domain.Overlays
 
             var hovered = GetPartBounds(partWidths: _partWidths, index: _hoveredIndex, height);
             using var accentPen = new Pen(_accent);
-            var hoveredEdges = Rectangle.FromLTRB(
+            var hoveredOutline = Rectangle.FromLTRB(
                 left: hovered.Left,
                 top: 0,
                 right: Math.Min(hovered.Right, right),
-                bottom: height
+                bottom
             );
-            WriteTabEdges(e.Graphics, accentPen, edges: hoveredEdges);
+            e.Graphics.DrawRectangle(accentPen, hoveredOutline);
         }
 
         /// <inheritdoc />
@@ -351,21 +351,6 @@ namespace G4.Recorders.Uia.Domain.Overlays
             var size = new Size(width: partWidths[index], height);
 
             return new Rectangle(location: new Point(x: left, y: 0), size);
-        }
-
-        // Draws the left, top and right edges of a tab; the bottom stays open, where the tab meets the frame.
-        private static void WriteTabEdges(Graphics graphics, Pen pen, Rectangle edges)
-        {
-            // Run one line up the left edge, across the top and down the right edge; Left and Right are the pixel
-            // columns of the side lines.
-            Point[] points =
-            [
-                new Point(x: edges.Left, y: edges.Bottom),
-                new Point(x: edges.Left, y: edges.Top),
-                new Point(x: edges.Right, y: edges.Top),
-                new Point(x: edges.Right, y: edges.Bottom)
-            ];
-            graphics.DrawLines(pen, points);
         }
         #endregion
     }

@@ -74,8 +74,8 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
 
         #region *** Properties   ***
         /// <summary>
-        /// Gets or sets the height the field takes, in pixels, or zero to size it to one text line with a quarter line
-        /// above and below.
+        /// Gets or sets the height the field takes, in pixels, or zero to size it to its natural height: one text line
+        /// with a quarter line above and below, unless a derived field sizes itself otherwise.
         /// </summary>
         /// <remarks>
         /// The builder sets it to the height of its drop-down lists, so every input in a column has the same height at
@@ -111,6 +111,41 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
 
         #region *** Methods      ***
         /// <summary>
+        /// Gets the height the field takes when the owner asks for none: one text line with a quarter line above and
+        /// below.
+        /// </summary>
+        /// <returns>The height in pixels.</returns>
+        protected virtual int GetNaturalHeight()
+        {
+            return TextBox.PreferredHeight + ((Font.Height / 4) * 2);
+        }
+
+        /// <summary>
+        /// Gets the bounds of the text box inside the field: one text line, vertically centered, from the text inset up
+        /// to the reserved width.
+        /// </summary>
+        /// <returns>The text box bounds in field coordinates.</returns>
+        protected virtual Rectangle GetTextBoxBounds()
+        {
+            // Leave the inset on both sides and the reserved width on the right, and center the line vertically.
+            var inset = OverlayGlyphs.GetTextInset(Font.Height);
+            var width = Math.Max(0, Width - (inset * 2) - ReservedWidth);
+            var top = (Height - TextBox.Height) / 2;
+
+            return new Rectangle(x: inset, y: top, width, height: TextBox.Height);
+        }
+
+        /// <summary>
+        /// Applies the parts of the palette a derived field adds, after the field took the surface and the text color.
+        /// </summary>
+        /// <remarks>
+        /// The base field adds nothing. <see cref="Palette"/> already holds the new palette when this runs.
+        /// </remarks>
+        protected virtual void OnPaletteChanged()
+        {
+        }
+
+        /// <summary>
         /// Sets the palette the field paints with and repaints it.
         /// </summary>
         /// <param name="palette">The palette in effect.</param>
@@ -120,22 +155,21 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
             ArgumentNullException.ThrowIfNull(argument: palette);
 
             // Keep the palette and give the text box the surface and the text color, so the panel and the text read as
-            // one input, then repaint the border.
+            // one input, then let a derived field apply its own palette parts and repaint the border.
             Palette = palette;
             BackColor = palette.Surface;
             TextBox.BackColor = palette.Surface;
             TextBox.ForeColor = palette.Text;
+            OnPaletteChanged();
             Invalidate();
         }
 
         /// <inheritdoc />
         protected override void OnLayout(LayoutEventArgs levent)
         {
-            // Work out the height the owner asked for, or one text line with a quarter line above and below.
+            // Work out the height the owner asked for, or the natural height of the field.
             base.OnLayout(levent);
-            var line = Font.Height;
-            var inset = OverlayGlyphs.GetTextInset(line);
-            var height = _fieldHeight > 0 ? _fieldHeight : TextBox.PreferredHeight + ((line / 4) * 2);
+            var height = _fieldHeight > 0 ? _fieldHeight : GetNaturalHeight();
 
             // Apply a different height and stop; this also undoes any scaling of the stored height, and the layout
             // pass the change starts finds the height correct and only places the text box.
@@ -146,10 +180,8 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
                 return;
             }
 
-            // Place the text box inside the border, vertically centered, leaving the reserved width free.
-            var width = Math.Max(0, Width - (inset * 2) - ReservedWidth);
-            var top = (Height - TextBox.Height) / 2;
-            TextBox.SetBounds(x: inset, y: top, width, height: TextBox.Height);
+            // Place the text box inside the border.
+            TextBox.Bounds = GetTextBoxBounds();
         }
 
         /// <inheritdoc />

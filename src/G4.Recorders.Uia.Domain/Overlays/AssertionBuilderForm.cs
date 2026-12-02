@@ -36,6 +36,10 @@ namespace G4.Recorders.Uia.Domain.Overlays
         // Holds the input width in pixels at 100% scaling; WinForms scales it with the monitor DPI.
         private const int InputWidth = 260;
 
+        // Holds the current value message for a password field, whose value is never read; short enough for one line
+        // of the current value box.
+        private const string PasswordText = "Password field: never read.";
+
         // Holds the margin of each button: a gap on the left only, so the last button ends at the right content edge.
         private static readonly Padding ButtonMargin = new(left: 6, top: 3, right: 0, bottom: 3);
 
@@ -44,11 +48,14 @@ namespace G4.Recorders.Uia.Domain.Overlays
         #endregion
 
         #region *** Fields       ***
-        // Shows the live value read when the builder opened, or why there is none.
-        private readonly Label _actualLabel;
-
         // Holds the latest live value, sent as the actual value of the assertion.
         private string _actual;
+
+        // Shows the live value read for the selected condition in a few scrolling monospace lines, or why there is none.
+        private readonly OverlayTextArea _actualBox;
+
+        // Labels the current value box, level with its first text line.
+        private readonly Label _actualLabel;
 
         // Sends the assertion and closes the builder; the Enter key presses it.
         private readonly OverlayButton _addButton;
@@ -201,13 +208,13 @@ namespace G4.Recorders.Uia.Domain.Overlays
             _expectedBox = new OverlayTextField { Margin = InputMargin, Width = InputWidth };
             _expectedBox.TextBox.AccessibleName = "Expected";
 
-            // Create the current value under Expected; Reset moves its left edge onto the text of the inputs.
-            _actualLabel = new Label
-            {
-                AutoSize = true,
-                Margin = new Padding(left: InputMargin.Left, top: 0, right: 0, bottom: 4),
-                MaximumSize = new Size(width: InputWidth, height: 0)
-            };
+            // Create the current value row under Expected: a read-only box of a few monospace lines that scrolls instead
+            // of growing with the value, and a caption at the top of the row, which Reset lines up with the first text
+            // line for the DPI of the session.
+            _actualLabel = NewFieldLabel(text: "Current value");
+            _actualLabel.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+            _actualBox = new OverlayTextArea { Margin = InputMargin, Width = InputWidth };
+            _actualBox.TextBox.AccessibleName = "Current value";
             _timeoutLabel = NewFieldLabel(text: "Timeout (ms)");
             _timeoutBox = new OverlayNumberField
             {
@@ -264,7 +271,8 @@ namespace G4.Recorders.Uia.Domain.Overlays
             layout.Controls.Add(_attributeBox, column: 1, row: 4);
             layout.Controls.Add(_expectedLabel, column: 0, row: 5);
             layout.Controls.Add(_expectedBox, column: 1, row: 5);
-            layout.Controls.Add(_actualLabel, column: 1, row: 6);
+            layout.Controls.Add(_actualLabel, column: 0, row: 6);
+            layout.Controls.Add(_actualBox, column: 1, row: 6);
             layout.Controls.Add(_timeoutLabel, column: 0, row: 7);
             layout.Controls.Add(_timeoutBox, column: 1, row: 7);
             layout.Controls.Add(_footerDivider, column: 0, row: 8);
@@ -312,6 +320,30 @@ namespace G4.Recorders.Uia.Domain.Overlays
 
         #region *** Methods      ***
         /// <summary>
+        /// Gets the text of the current value box: the live value itself, or a status message that says why there is
+        /// none.
+        /// </summary>
+        /// <param name="actual">The live value, or null when the element does not expose it.</param>
+        /// <param name="isPassword">Whether the element is a password field, whose value is never read.</param>
+        /// <returns>The value, or the status message.</returns>
+        internal static string NewActualText(string actual, bool isPassword)
+        {
+            // Explain the missing value of a password field, which is never read.
+            if (isPassword)
+            {
+                return PasswordText;
+            }
+
+            // Show the value as it is, and name a missing or an empty value, which would otherwise show a blank box.
+            if (actual == null)
+            {
+                return "No current value.";
+            }
+
+            return actual.Length == 0 ? "The current value is empty." : actual;
+        }
+
+        /// <summary>
         /// Fills the builder for a new element in a mode and resets every input.
         /// </summary>
         /// <param name="options">The settings in effect, the mode, and the element to describe.</param>
@@ -333,11 +365,10 @@ namespace G4.Recorders.Uia.Domain.Overlays
             _expectedBox.FieldHeight = _conditionBox.Height;
             _timeoutBox.FieldHeight = _conditionBox.Height;
 
-            // Start the current value where the text of the Expected box starts, measured from the scaled margin and
-            // font of that box, so the two stay aligned at the DPI of this session.
-            var textInset = OverlayGlyphs.GetTextInset(_expectedBox.Font.Height);
+            // Line the current value caption up with the first text line of its box, measured from the scaled margin and
+            // font of that box, so the two stay level at the DPI of this session.
             var actualMargin = _actualLabel.Margin;
-            actualMargin.Left = _expectedBox.Margin.Left + textInset;
+            actualMargin.Top = _actualBox.Margin.Top + OverlayTextArea.GetTextTop(_actualBox.Font.Height);
             _actualLabel.Margin = actualMargin;
 
             // Name the window and the condition row after the mode, and show the timeout row for a wait only, prefilled
@@ -380,9 +411,11 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 return;
             }
 
-            // Keep the value for the event and show it, never for a password field.
+            // Keep the value for the event and show it, never for a password field; a missing or empty value shows a
+            // status message in the muted color.
             _actual = _isPassword ? null : value;
-            _actualLabel.Text = NewActualText(_actual, _isPassword);
+            var actualText = NewActualText(_actual, _isPassword);
+            _actualBox.SetText(text: actualText, isMuted: string.IsNullOrEmpty(_actual));
 
             // Prefill Expected until the user types in it, so the default assertion matches the live state.
             if (!_isExpectedEdited && _actual != null)
@@ -517,7 +550,8 @@ namespace G4.Recorders.Uia.Domain.Overlays
             var condition = GetCondition();
             _requestNumber++;
             _actual = null;
-            _actualLabel.Text = _isPassword ? NewActualText(actual: null, isPassword: true) : "Reading the current value...";
+            const string ReadingText = "Reading the current value...";
+            _actualBox.SetText(text: _isPassword ? PasswordText : ReadingText, isMuted: true);
             if (!_isExpectedEdited)
             {
                 SetExpected(text: string.Empty);
@@ -529,7 +563,8 @@ namespace G4.Recorders.Uia.Domain.Overlays
             var isReadable = condition != null && !_isPassword && hasSource;
             if (!isReadable)
             {
-                _actualLabel.Text = NewActualText(actual: null, _isPassword);
+                _actualBox.SetText(text: NewActualText(actual: null, _isPassword), isMuted: true);
+
                 return;
             }
 
@@ -569,6 +604,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
             _operatorBox.SetPalette(palette);
             _attributeBox.SetPalette(palette);
             _expectedBox.SetPalette(palette);
+            _actualBox.SetPalette(palette);
             _timeoutBox.SetPalette(palette);
             _addButton.SetPalette(palette);
             _addAnotherButton.SetPalette(palette);
@@ -623,18 +659,6 @@ namespace G4.Recorders.Uia.Domain.Overlays
             // Refresh the buttons, then read the live value of the new condition for the prefill.
             UpdateButtons();
             RequestValue();
-        }
-
-        // Describes the live value under the inputs, or why there is none.
-        private static string NewActualText(string actual, bool isPassword)
-        {
-            // Explain the missing value of a password field, which is never read.
-            if (isPassword)
-            {
-                return "Password field: the value is never read.";
-            }
-
-            return actual == null ? "No current value." : $"Current value: {actual}";
         }
 
         // Creates a one-pixel line across both columns, colored by the palette, that separates groups of rows.

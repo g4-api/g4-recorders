@@ -203,6 +203,15 @@ namespace G4.Recorders.Uia.Domain.Overlays
             int cy,
             uint uFlags);
 
+        // Applies a visual style class to a window, such as the dark scrollbars of DarkMode_Explorer; two null names
+        // restore the default style. Returns an HRESULT.
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        internal static extern int SetWindowTheme(
+            IntPtr hwnd,
+            string pszSubAppName,
+            string pszSubIdList
+        );
+
         /// <summary>
         /// Tests whether any mouse button is held at this moment.
         /// </summary>
