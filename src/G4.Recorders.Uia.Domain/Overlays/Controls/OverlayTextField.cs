@@ -54,8 +54,9 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
             SetStyle(flag: styles, value: true);
             _hasButtonColumn = hasButtonColumn;
 
-            // Add a borderless text box; the layout places it inside the border.
-            TextBox = new TextBox { BorderStyle = BorderStyle.None };
+            // Add a borderless text box that paints its selection in the palette colors; the layout places it inside the
+            // border.
+            TextBox = new OverlayEditBox { BorderStyle = BorderStyle.None };
             Controls.Add(TextBox);
 
             // Clear the inner margins of the text box each time Windows creates it or its font changes, which happens
@@ -106,7 +107,7 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
         /// <summary>
         /// Gets the text box inside the field, which holds the text and raises the input events.
         /// </summary>
-        internal TextBox TextBox { get; }
+        internal OverlayEditBox TextBox { get; }
         #endregion
 
         #region *** Methods      ***
@@ -154,12 +155,14 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
             // Reject a missing palette, which is a caller error.
             ArgumentNullException.ThrowIfNull(argument: palette);
 
-            // Keep the palette and give the text box the surface and the text color, so the panel and the text read as
-            // one input, then let a derived field apply its own palette parts and repaint the border.
+            // Keep the palette and give the text box the surface, the text color and the selection colors, so the panel
+            // and the text read as one input, then let a derived field apply its own palette parts and repaint the
+            // border.
             Palette = palette;
             BackColor = palette.Surface;
             TextBox.BackColor = palette.Surface;
             TextBox.ForeColor = palette.Text;
+            TextBox.SetPalette(palette);
             OnPaletteChanged();
             Invalidate();
         }

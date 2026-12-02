@@ -43,8 +43,9 @@ The chip and the builder use the G4 dark theme, the colors of the G4 designer.
 2. The builder is a borderless dark window with square corners and a soft shadow. Its own title bar holds the title
    and a close button, with the same space above, below and to the right of the button. Drag the title bar to move
    the window.
-3. All text uses one light color. Electric blue is the accent only: the border of the input or button under the
-   pointer or with focus, and the filled `Add` button. Borders at rest are gray. A disabled button is dimmed.
+3. All text is white. Electric blue is the accent only: the border of the input or button under the pointer or with
+   focus, and the filled `Add` button. Borders at rest are gray. A disabled button is dimmed. Selected text in an
+   input is white on dim electric blue, whatever the Windows highlight color is.
 4. Every input starts its text at the same distance from its left border. The lists and the timeout field use the same
    caret icons.
 5. The current value is a read-only box four lines high, in a monospace font, with no line wrapping. A long or

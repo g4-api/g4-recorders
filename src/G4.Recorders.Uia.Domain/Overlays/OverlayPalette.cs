@@ -64,6 +64,20 @@ namespace G4.Recorders.Uia.Domain.Overlays
         internal Color MutedText { get; init; }
 
         /// <summary>
+        /// Gets the background of selected text in a text box.
+        /// </summary>
+        /// <remarks>
+        /// Windows draws a selection in the system highlight colors, whatever the text box colors are, so the overlay
+        /// text boxes paint their selection again in this color and <see cref="SelectionText"/>.
+        /// </remarks>
+        internal Color SelectionBackground { get; init; }
+
+        /// <summary>
+        /// Gets the color of selected text in a text box, drawn on <see cref="SelectionBackground"/>.
+        /// </summary>
+        internal Color SelectionText { get; init; }
+
+        /// <summary>
         /// Gets the background of inputs, buttons and the chip.
         /// </summary>
         internal Color Surface { get; init; }

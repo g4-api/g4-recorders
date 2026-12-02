@@ -27,10 +27,12 @@ namespace G4.Recorders.Uia.Domain.Overlays
         /// Gets the G4 palette, which mirrors the G4 designer theme.
         /// </summary>
         /// <remarks>
-        /// Electric blue is the accent only. Borders at rest use the theme gray <c>#607080</c>, which keeps a 3:1
-        /// contrast with the dark surfaces, and the highlighted list row uses the theme menu hover color
-        /// <c>#1A1A2A</c> with the regular text. Muted text uses <c>#8796A6</c>, one step lighter than the theme gray,
-        /// because the overlay draws disabled captions at 9 points, where the theme gray stays below 4.5:1.
+        /// Electric blue is the accent only. Text is the theme white <c>#FFFFFF</c>, the color of a focused theme input.
+        /// Borders at rest use the theme gray <c>#607080</c>, which keeps a 3:1 contrast with the dark surfaces, and
+        /// the highlighted list row uses the theme menu hover color <c>#1A1A2A</c> with the regular text. Muted text
+        /// uses <c>#8796A6</c>, one step lighter than the theme gray, because the overlay draws disabled captions at 9
+        /// points, where the theme gray stays below 4.5:1. Selected text is white on the theme dim electric blue
+        /// <c>#0077B6</c>, about 4.9:1.
         /// </remarks>
         internal static OverlayPalette G4 { get; } = new()
         {
@@ -40,11 +42,13 @@ namespace G4.Recorders.Uia.Domain.Overlays
             Border = ColorTranslator.FromHtml(htmlColor: "#607080"),
             Header = ColorTranslator.FromHtml(htmlColor: "#050508"),
             HighlightBackground = ColorTranslator.FromHtml(htmlColor: "#1A1A2A"),
-            HighlightText = ColorTranslator.FromHtml(htmlColor: "#B8CCD8"),
+            HighlightText = ColorTranslator.FromHtml(htmlColor: "#FFFFFF"),
             IsHighContrast = false,
             MutedText = ColorTranslator.FromHtml(htmlColor: "#8796A6"),
+            SelectionBackground = ColorTranslator.FromHtml(htmlColor: "#0077B6"),
+            SelectionText = ColorTranslator.FromHtml(htmlColor: "#FFFFFF"),
             Surface = ColorTranslator.FromHtml(htmlColor: "#11111C"),
-            Text = ColorTranslator.FromHtml(htmlColor: "#B8CCD8")
+            Text = ColorTranslator.FromHtml(htmlColor: "#FFFFFF")
         };
         #endregion
 
@@ -90,6 +94,8 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 HighlightText = SystemColors.HighlightText,
                 IsHighContrast = true,
                 MutedText = SystemColors.GrayText,
+                SelectionBackground = SystemColors.Highlight,
+                SelectionText = SystemColors.HighlightText,
                 Surface = SystemColors.Window,
                 Text = SystemColors.WindowText
             };

@@ -27,8 +27,10 @@ namespace G4.Recorders.Uia.Domain.UnitTests.Overlays
             Assert.AreEqual("#050508", ColorTranslator.ToHtml(palette.Header));
             Assert.AreEqual("#1A1A2A", ColorTranslator.ToHtml(palette.HighlightBackground));
             Assert.AreEqual("#8796A6", ColorTranslator.ToHtml(palette.MutedText));
+            Assert.AreEqual("#0077B6", ColorTranslator.ToHtml(palette.SelectionBackground));
+            Assert.AreEqual("#FFFFFF", ColorTranslator.ToHtml(palette.SelectionText));
             Assert.AreEqual("#11111C", ColorTranslator.ToHtml(palette.Surface));
-            Assert.AreEqual("#B8CCD8", ColorTranslator.ToHtml(palette.Text));
+            Assert.AreEqual("#FFFFFF", ColorTranslator.ToHtml(palette.Text));
 
             // Assert: the highlighted row keeps the one text color, and electric blue is the accent only.
             Assert.AreEqual(palette.Text, palette.HighlightText);
@@ -57,6 +59,8 @@ namespace G4.Recorders.Uia.Domain.UnitTests.Overlays
             Assert.AreEqual(SystemColors.Highlight, highContrast.HighlightBackground);
             Assert.AreEqual(SystemColors.HighlightText, highContrast.HighlightText);
             Assert.AreEqual(SystemColors.GrayText, highContrast.MutedText);
+            Assert.AreEqual(SystemColors.Highlight, highContrast.SelectionBackground);
+            Assert.AreEqual(SystemColors.HighlightText, highContrast.SelectionText);
             Assert.AreEqual(SystemColors.Window, highContrast.Surface);
             Assert.AreEqual(SystemColors.WindowText, highContrast.Text);
         }

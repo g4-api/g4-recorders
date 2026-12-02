@@ -6,9 +6,11 @@ All notable user-visible changes to the G4 recorders are listed here. The format
 
 ### Changed
 
-- The UIA recorder's chip and builder use one text color, and electric blue only as the hover and focus accent and
-  the filled `Add` button; borders at rest are gray. Every input starts its text at the same inset, and the lists and
-  the timeout field share the same caret icons.
+- The UIA recorder's chip and builder use white text, and electric blue only as the hover and focus accent and the
+  filled `Add` button; borders at rest are gray. Every input starts its text at the same inset, and the lists and the
+  timeout field share the same caret icons.
+- Selected text in the builder inputs is white on dim electric blue instead of the Windows highlight colors, which
+  clashed with the dark theme. High Contrast keeps the system colors.
 - The builder is a borderless window with square corners and its own title bar, whose close button keeps the same
   distance from the top, the bottom and the right edge. Drag the title bar to move the window.
 - The chip parts look and behave like the builder buttons: regular text, a closed border that takes the frame color

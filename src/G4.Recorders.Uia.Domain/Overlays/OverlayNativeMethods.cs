@@ -36,6 +36,9 @@ namespace G4.Recorders.Uia.Domain.Overlays
         // Sets the left and right inner margins of an edit control.
         internal const int EmSetMargins = 0x00D3;
 
+        // Selects a range of characters in an edit control.
+        internal const int EmSetSel = 0x00B1;
+
         // Tells a hit test that the point is on the title bar, so Windows moves the window when the user drags it.
         internal const int HtCaption = 2;
 
@@ -75,11 +78,41 @@ namespace G4.Recorders.Uia.Domain.Overlays
         // Notifies a window that the DPI of its monitor changed.
         internal const int WmDpiChanged = 0x02E0;
 
+        // Notifies a window that its horizontal scrollbar moved.
+        internal const int WmHScroll = 0x0114;
+
+        // Marks the first keyboard message, a key going down.
+        internal const int WmKeyFirst = 0x0100;
+
+        // Marks the last keyboard message.
+        internal const int WmKeyLast = 0x0109;
+
+        // Notifies a window that it lost the keyboard focus.
+        internal const int WmKillFocus = 0x0008;
+
         // Asks a window whether a click activates it.
         internal const int WmMouseActivate = 0x0021;
 
+        // Marks the first mouse message, a pointer move (WM_MOUSEMOVE).
+        internal const int WmMouseFirst = 0x0200;
+
+        // Marks the last mouse message.
+        internal const int WmMouseLast = 0x020E;
+
         // Asks a window which part of it lies under a screen point.
         internal const int WmNcHitTest = 0x0084;
+
+        // Asks a window to paint its invalid area.
+        internal const int WmPaint = 0x000F;
+
+        // Notifies a window that it received the keyboard focus.
+        internal const int WmSetFocus = 0x0007;
+
+        // Notifies a window that one of its timers elapsed; an edit control scrolls a drag selection with one.
+        internal const int WmTimer = 0x0113;
+
+        // Notifies a window that its vertical scrollbar moved.
+        internal const int WmVScroll = 0x0115;
 
         // Makes a window layered, which a click-through window needs.
         internal const int WsExLayered = 0x00080000;
@@ -159,6 +192,11 @@ namespace G4.Recorders.Uia.Domain.Overlays
             return new Point(x, y);
         }
 
+        // Hides the caret of a window until ShowCaret; the calls nest. Fails when the window owns no caret.
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool HideCaret(IntPtr hWnd);
+
         // Retrieves the monitor that contains a point, or the nearest monitor.
         [DllImport("user32.dll")]
         internal static extern IntPtr MonitorFromPoint(NativePoint pt, uint dwFlags);
@@ -211,6 +249,11 @@ namespace G4.Recorders.Uia.Domain.Overlays
             string pszSubAppName,
             string pszSubIdList
         );
+
+        // Shows the caret of a window that HideCaret hid.
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool ShowCaret(IntPtr hWnd);
 
         /// <summary>
         /// Tests whether any mouse button is held at this moment.
