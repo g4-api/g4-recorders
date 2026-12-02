@@ -9,18 +9,19 @@ namespace G4.Recorders.Uia.Domain.Overlays
     /// <see cref="OverlayTheme"/> creates the palettes: the G4 palette mirrors the G4 designer theme, and the High
     /// Contrast palette maps every role to a Windows system color, so a user who needs High Contrast keeps it in the
     /// overlay. The windows read a palette each time they open, which lets a High Contrast switch take effect on the
-    /// next chip or builder without a restart.
+    /// next chip or builder without a restart. Every caption uses <see cref="Text"/>, so the overlay shows one text
+    /// color; only a disabled caption and a caption on an accent fill differ.
     /// </remarks>
     internal sealed class OverlayPalette
     {
         #region *** Properties   ***
         /// <summary>
-        /// Gets the accent color: borders on hover and focus, chip captions and the primary button fill.
+        /// Gets the accent color: borders on hover and focus, and the primary button fill.
         /// </summary>
         internal Color Accent { get; init; }
 
         /// <summary>
-        /// Gets the text color drawn on an accent fill, such as the primary button caption and a hovered chip part.
+        /// Gets the text color drawn on an accent fill, such as the primary button caption.
         /// </summary>
         internal Color AccentText { get; init; }
 
@@ -30,27 +31,22 @@ namespace G4.Recorders.Uia.Domain.Overlays
         internal Color Background { get; init; }
 
         /// <summary>
-        /// Gets the border color of inputs, buttons and dividers at rest.
+        /// Gets the border color of inputs, buttons, chip parts and dividers at rest.
         /// </summary>
         internal Color Border { get; init; }
 
         /// <summary>
-        /// Gets the text color of an input that has keyboard focus.
-        /// </summary>
-        internal Color FocusedText { get; init; }
-
-        /// <summary>
-        /// Gets the title bar color.
+        /// Gets the background of the builder title bar.
         /// </summary>
         internal Color Header { get; init; }
 
         /// <summary>
-        /// Gets the background of the list row under the pointer or the keyboard selection.
+        /// Gets the background of the list row or step button under the pointer, or of the keyboard selection.
         /// </summary>
         internal Color HighlightBackground { get; init; }
 
         /// <summary>
-        /// Gets the text color of the list row under the pointer or the keyboard selection.
+        /// Gets the text color of the list row or step button under the pointer, or of the keyboard selection.
         /// </summary>
         internal Color HighlightText { get; init; }
 
@@ -58,14 +54,28 @@ namespace G4.Recorders.Uia.Domain.Overlays
         /// Gets a value indicating whether the palette follows the Windows High Contrast colors.
         /// </summary>
         /// <remarks>
-        /// A High Contrast palette leaves the title bar and the frame color to Windows and the configuration.
+        /// A High Contrast palette leaves the frame color to the configuration and gives the builder a visible border.
         /// </remarks>
         internal bool IsHighContrast { get; init; }
 
         /// <summary>
-        /// Gets the color of secondary text, such as the current value and disabled captions.
+        /// Gets the color of disabled captions and arrows.
         /// </summary>
         internal Color MutedText { get; init; }
+
+        /// <summary>
+        /// Gets the background of selected text in a text box.
+        /// </summary>
+        /// <remarks>
+        /// Windows draws a selection in the system highlight colors, whatever the text box colors are, so the overlay
+        /// text boxes paint their selection again in this color and <see cref="SelectionText"/>.
+        /// </remarks>
+        internal Color SelectionBackground { get; init; }
+
+        /// <summary>
+        /// Gets the color of selected text in a text box, drawn on <see cref="SelectionBackground"/>.
+        /// </summary>
+        internal Color SelectionText { get; init; }
 
         /// <summary>
         /// Gets the background of inputs, buttons and the chip.
@@ -73,14 +83,9 @@ namespace G4.Recorders.Uia.Domain.Overlays
         internal Color Surface { get; init; }
 
         /// <summary>
-        /// Gets the color of regular text.
+        /// Gets the color of every caption, label, typed value and glyph.
         /// </summary>
         internal Color Text { get; init; }
-
-        /// <summary>
-        /// Gets the color of the element name at the top of the builder.
-        /// </summary>
-        internal Color TitleText { get; init; }
         #endregion
     }
 }
