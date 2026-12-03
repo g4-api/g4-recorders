@@ -2,6 +2,12 @@
 
 All notable user-visible changes to the G4 recorders are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Changed
+
+- The recorders use the engine packages `G4.Converters` and `G4.Extensions` 2026.12.3.114.
+
 ## 2026.12.02.21
 
 ### Changed
