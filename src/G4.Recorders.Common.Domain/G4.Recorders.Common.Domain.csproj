@@ -23,6 +23,11 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<!-- The overlay settings reader is internal and is tested by the UIA test project, which owned it first. -->
+		<InternalsVisibleTo Include="G4.Recorders.Uia.Domain.UnitTests" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<PackageReference Include="CommandBridge" Version="2025.2.26.62" />
 		<PackageReference Include="G4.Extensions" Version="2026.12.3.114" />
 		<PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.13" />

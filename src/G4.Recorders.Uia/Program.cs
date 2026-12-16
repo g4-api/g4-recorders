@@ -25,6 +25,7 @@ using G4.Recorders.Uia.Domain;
 using G4.Recorders.Uia.Domain.Hubs;
 using G4.Recorders.Windows.Domain;
 using G4.Recorders.Uia.Domain.Middlewares;
+using G4.Recorders.Common.Domain.Overlays;
 using G4.Recorders.Uia.Domain.Overlays;
 
 // Attempt to resolve a command from the provided arguments.

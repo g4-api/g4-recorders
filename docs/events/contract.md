@@ -77,8 +77,8 @@ The model also holds an `Element` member, but it is marked `JsonIgnore` and is n
 | `Form` | Chromium, SAP | Form submits, SAP property assignments. |
 | `Navigation` | Chromium, Android | Address-bar navigation, reload, back and forward; the Android Back key. |
 | `Context` | Chromium, Android | Frame and window switches, Android activity switches. |
-| `Assertion` | UIA | An assertion the user added with the recorder's builder. See [Recorded assertions and waits](assertions.md). |
-| `Wait` | UIA | A wait the user added with the recorder's builder in wait mode. See [Recorded assertions and waits](assertions.md). |
+| `Assertion` | UIA, Chromium | An assertion the user added with the recorder's builder. See [Recorded assertions and waits](assertions.md). |
+| `Wait` | UIA, Chromium | A wait the user added with the recorder's builder in wait mode. See [Recorded assertions and waits](assertions.md). |
 
 ## Event names
 

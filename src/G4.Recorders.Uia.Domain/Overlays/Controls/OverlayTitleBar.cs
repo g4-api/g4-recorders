@@ -45,7 +45,7 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
         public OverlayTitleBar()
         {
             // Paint the bar with buffering, repaint it when its size changes, and keep it out of the tab order, because
-            // Esc and the Cancel button close the window from the keyboard.
+            // Esc closes the window from the keyboard.
             const ControlStyles styles = ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                 ControlStyles.ResizeRedraw | ControlStyles.UserPaint;
             SetStyle(flag: styles, value: true);

@@ -32,7 +32,10 @@ namespace G4.Recorders.Uia.Domain.Overlays
         /// the highlighted list row uses the theme menu hover color <c>#1A1A2A</c> with the regular text. Muted text
         /// uses <c>#8796A6</c>, one step lighter than the theme gray, because the overlay draws disabled captions at 9
         /// points, where the theme gray stays below 4.5:1. Selected text is white on the theme dim electric blue
-        /// <c>#0077B6</c>, about 4.9:1.
+        /// <c>#0077B6</c>, about 4.9:1. Inputs, buttons and chip parts rest on a softer border, <c>#445264</c>, and
+        /// light up in the accent; the live check reads green <c>#00E676</c> when it passes and red <c>#FF5C5C</c>
+        /// when it fails. High Contrast draws all three in the window text color, so only the wording tells a pass
+        /// from a fail there.
         /// </remarks>
         internal static OverlayPalette G4 { get; } = new()
         {
@@ -40,11 +43,14 @@ namespace G4.Recorders.Uia.Domain.Overlays
             AccentText = ColorTranslator.FromHtml(htmlColor: "#050508"),
             Background = ColorTranslator.FromHtml(htmlColor: "#0A0A14"),
             Border = ColorTranslator.FromHtml(htmlColor: "#607080"),
+            BorderSoft = ColorTranslator.FromHtml(htmlColor: "#445264"),
+            Fails = ColorTranslator.FromHtml(htmlColor: "#FF5C5C"),
             Header = ColorTranslator.FromHtml(htmlColor: "#050508"),
             HighlightBackground = ColorTranslator.FromHtml(htmlColor: "#1A1A2A"),
             HighlightText = ColorTranslator.FromHtml(htmlColor: "#FFFFFF"),
             IsHighContrast = false,
             MutedText = ColorTranslator.FromHtml(htmlColor: "#8796A6"),
+            Passes = ColorTranslator.FromHtml(htmlColor: "#00E676"),
             SelectionBackground = ColorTranslator.FromHtml(htmlColor: "#0077B6"),
             SelectionText = ColorTranslator.FromHtml(htmlColor: "#FFFFFF"),
             Surface = ColorTranslator.FromHtml(htmlColor: "#11111C"),
@@ -89,11 +95,14 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 AccentText = SystemColors.HighlightText,
                 Background = SystemColors.Window,
                 Border = SystemColors.WindowText,
+                BorderSoft = SystemColors.WindowText,
+                Fails = SystemColors.WindowText,
                 Header = SystemColors.Window,
                 HighlightBackground = SystemColors.Highlight,
                 HighlightText = SystemColors.HighlightText,
                 IsHighContrast = true,
                 MutedText = SystemColors.GrayText,
+                Passes = SystemColors.WindowText,
                 SelectionBackground = SystemColors.Highlight,
                 SelectionText = SystemColors.HighlightText,
                 Surface = SystemColors.Window,

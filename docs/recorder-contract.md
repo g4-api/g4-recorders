@@ -16,8 +16,8 @@ not solved the screen and input operations on a browser page or a device screen 
 | Recording | Start a recording, read its status, stop it and take the raw events | REST and MCP |
 | Capabilities | Report the recorder family, its target surface, its coordinate space and its tools | REST |
 
-Each recorder keeps its own routes for what only it can do, such as the overlay options of the UIA recorder and the
-SAP Logon routes of the SAP recorder.
+Each recorder keeps its own routes for what only it can do, such as the overlay options of the UIA and Chromium
+recorders and the SAP Logon routes of the SAP recorder.
 
 ## Target surface and coordinates
 

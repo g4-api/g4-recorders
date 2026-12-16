@@ -8,7 +8,7 @@ using System.Linq;
 using System.Text;
 
 using G4.Recorders.Common.Domain.Models;
-using G4.Recorders.Uia.Domain.Overlays;
+using G4.Recorders.Common.Domain.Overlays;
 
 namespace G4.Recorders.Uia.Domain.UnitTests.Overlays
 {

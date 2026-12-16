@@ -15,6 +15,12 @@ namespace G4.Recorders.Chromium.Domain
     {
         #region *** Methods      ***
         /// <summary>
+        /// Records an open hub connection, extension or consumer, so the hub can tell when the last consumer left.
+        /// </summary>
+        /// <param name="connectionId">The SignalR connection identifier that just connected.</param>
+        void AddConnection(string connectionId);
+
+        /// <summary>
         /// Completes a pending peek request from a response returned by the recorder extension.
         /// </summary>
         /// <param name="response">The correlated response received by the SignalR hub.</param>
@@ -36,6 +42,16 @@ namespace G4.Recorders.Chromium.Domain
         bool Complete(ChromiumLocatorTestResponseModel response, string connectionId);
 
         /// <summary>
+        /// Counts the open hub connections that are not registered recorder extensions.
+        /// </summary>
+        /// <remarks>
+        /// A consumer is any client that listens to the recorder, such as the G4 Hub. The runtime overlay options
+        /// belong to the consumers, so the hub drops them when this count reaches zero.
+        /// </remarks>
+        /// <returns>The number of connected consumers.</returns>
+        int GetConsumerCount();
+
+        /// <summary>
         /// Gets a Chromium element chain by sending one normalized request to the connected recorder extension.
         /// </summary>
         /// <param name="request">The normalized coordinate, focus, or current-pointer request.</param>
@@ -50,7 +66,7 @@ namespace G4.Recorders.Chromium.Domain
         void Register(string connectionId);
 
         /// <summary>
-        /// Removes a disconnected recorder extension and fails requests that were waiting on that connection.
+        /// Removes a disconnected connection; for a recorder extension, also fails the requests that were waiting on it.
         /// </summary>
         /// <param name="connectionId">The disconnected SignalR connection identifier.</param>
         void Remove(string connectionId);
@@ -71,6 +87,20 @@ namespace G4.Recorders.Chromium.Domain
         /// until this surface ships pointer and offset support alongside its UIA counterpart.
         /// </remarks>
         Task<ChromiumChainModel> ResolveGroundedElementAsync(int x, int y, bool skipOffset, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Sends the overlay settings in effect to every registered recorder extension, or no settings while no
+        /// consumer is connected.
+        /// </summary>
+        /// <remarks>
+        /// The extension draws the target frame, the chip and the builder inside the page, so it needs the settings
+        /// and the assertion vocabulary the recorder owns. The overlay belongs to a recording: while no consumer
+        /// listens, the extension receives an empty message and removes its overlay, so a browser that merely stays
+        /// connected never frames elements. Nothing is sent when no extension is registered.
+        /// </remarks>
+        /// <param name="settings">The overlay settings in effect.</param>
+        /// <returns>A task that completes once the settings have been handed to the transport.</returns>
+        Task SendSettingsAsync(RecorderOverlaySettingsModel settings);
 
         /// <summary>
         /// Tests a locator against the live browser by sending one correlated request to the connected recorder

@@ -3,18 +3,21 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 
+using G4.Recorders.Uia.Domain.Overlays.Controls;
+
 namespace G4.Recorders.Uia.Domain.Overlays
 {
     /// <summary>
-    /// The small chip that appears over a targeted element after the pointer rests on it, with one part per enabled
-    /// builder mode: "+ Assert" and "+ Wait".
+    /// The small chip that appears over a targeted element after the pointer rests on it: a caption that names the
+    /// element, then one part per enabled builder mode, "Assert" and "Wait", each with the icon of its step type.
     /// </summary>
     /// <remarks>
     /// The chip never takes focus: it is created without activation and refuses activation on click, so the
     /// application keeps keyboard focus while the chip is shown. A left click raises <see cref="Pressed"/> with the mode
     /// of the clicked part, which opens the builder in that mode. The overlay UI thread owns the instance, sets its
-    /// parts and size for the DPI of the monitor it appears on through <see cref="SetModes"/>, and positions it in
-    /// physical pixels. The parts sit on the top edge of the frame and look and behave like the secondary builder
+    /// parts and size for the DPI of the monitor it appears on through <see cref="SetParts"/>, and positions it in
+    /// physical pixels. The caption is not a part: it only names the element and takes no click. The parts sit on the
+    /// top edge of the frame and look and behave like the secondary builder
     /// buttons: the surface with a closed border and a regular caption in the text color, the whole border of the part
     /// under the pointer in the frame color, and a darker fill while pressed. As with a button, a click counts only
     /// when the press and the release fall on the same part. With Windows High Contrast on, the system colors replace
@@ -23,8 +26,14 @@ namespace G4.Recorders.Uia.Domain.Overlays
     internal sealed class OverlayChipForm : Form
     {
         #region *** Constants    ***
+        // Holds the size of the element caption font as a fraction of the part font.
+        private const float CaptionFontRatio = 0.92f;
+
         // Holds the chip font size in points at 100% scaling.
         private const float FontPoints = 9f;
+
+        // Holds the longest element caption the chip shows; a longer one is cut with an ellipsis.
+        private const int MaximumCaptionLength = 32;
 
         // Identifies no chip part, matching the value OverlayPlacement.FindPartIndex returns for a chip without parts.
         private const int NoPart = -1;
@@ -39,6 +48,15 @@ namespace G4.Recorders.Uia.Domain.Overlays
         #region *** Fields       ***
         // Holds the border color of the hovered part: the frame color, or the system highlight in High Contrast.
         private Color _accent = OverlayTheme.G4.Accent;
+
+        // Holds the element caption shown before the parts, or an empty text for none.
+        private string _caption = string.Empty;
+
+        // Holds the font of the element caption for the current monitor scale; replaced when the scale changes.
+        private Font _captionFont;
+
+        // Holds the width of the element caption block in physical pixels; zero without a caption.
+        private int _captionWidth;
 
         // Holds the caption font for the current monitor scale; replaced when the scale changes.
         private Font _font;
@@ -108,8 +126,12 @@ namespace G4.Recorders.Uia.Domain.Overlays
         /// </summary>
         /// <param name="point">A point on the target monitor, in physical pixels.</param>
         /// <param name="modes">The modes to offer, left to right, from the <see cref="OverlayBuilderModes"/> values.</param>
-        /// <returns>The chip size in physical pixels: the parts side by side, each sized to its caption.</returns>
-        internal Size SetModes(Point point, string[] modes)
+        /// <param name="caption">The element description shown before the parts, or null or empty for none.</param>
+        /// <returns>
+        /// The chip size in physical pixels: the caption and the parts side by side, each part sized to its icon and
+        /// caption.
+        /// </returns>
+        internal Size SetParts(Point point, string[] modes, string caption)
         {
             // Rebuild the font only when the monitor scale changed.
             var scale = OverlayNativeMethods.GetScale(point);
@@ -117,31 +139,53 @@ namespace G4.Recorders.Uia.Domain.Overlays
             {
                 var pixels = FontPoints * scale * 96f / 72f;
                 _font?.Dispose();
+                _captionFont?.Dispose();
                 _font = new Font(
                     familyName: "Segoe UI",
                     emSize: pixels,
                     style: FontStyle.Regular,
                     unit: GraphicsUnit.Pixel
                 );
+                _captionFont = new Font(
+                    familyName: "Consolas",
+                    emSize: pixels * CaptionFontRatio,
+                    style: FontStyle.Regular,
+                    unit: GraphicsUnit.Pixel
+                );
                 _scale = scale;
             }
 
-            // Keep the modes and measure each caption with the scaled padding on its sides, so a click maps to a part.
+            // Keep the modes and measure each part: the scaled padding, the icon, a gap and the caption, so a click
+            // maps to a part.
             _modes = modes ?? [];
             var padding = (int)Math.Ceiling(PaddingX * 2 * scale);
-            var captions = _modes.Select(GetCaption).ToArray();
-            _partWidths = [.. captions.Select(caption => TextRenderer.MeasureText(text: caption, font: _font).Width + padding)];
+            var fontHeight = _font.Height;
+            var iconWidth = OverlayIcons.GetIconSize(fontHeight) + GetIconGap(fontHeight);
+            var captions = _modes.Select(OverlayModeSwitch.GetCaption).ToArray();
+            _partWidths =
+            [
+                .. captions.Select(text => TextRenderer.MeasureText(text, font: _font).Width + padding + iconWidth)
+            ];
 
-            // Size the chip to the parts side by side, as high as one caption with its padding.
-            var textHeight = TextRenderer.MeasureText(text: "+", font: _font).Height;
+            // Keep the element caption, cut to a length that keeps the chip compact, and measure its block.
+            var trimmedCaption = (caption ?? string.Empty).Trim();
+            _caption = trimmedCaption.Length > MaximumCaptionLength
+                ? string.Concat(trimmedCaption.AsSpan(start: 0, length: MaximumCaptionLength), "...")
+                : trimmedCaption;
+            _captionWidth = _caption.Length == 0
+                ? 0
+                : TextRenderer.MeasureText(text: _caption, font: _captionFont).Width + padding;
+
+            // Size the chip to the caption and the parts side by side, as high as one caption with its padding.
+            var textHeight = TextRenderer.MeasureText(text: "A", font: _font).Height;
             var height = textHeight + (int)Math.Ceiling(PaddingY * 2 * scale);
-            return new Size(width: _partWidths.Sum(), height);
+            return new Size(width: _captionWidth + _partWidths.Sum(), height);
         }
 
         /// <summary>
         /// Shows the chip at the given bounds without activating it.
         /// </summary>
-        /// <param name="bounds">The chip bounds in physical pixels, sized by <see cref="SetModes"/>.</param>
+        /// <param name="bounds">The chip bounds in physical pixels, sized by <see cref="SetParts"/>.</param>
         /// <param name="color">The frame color, which lights the border of the part under the pointer.</param>
         internal void ShowChip(Rectangle bounds, Color color)
         {
@@ -174,10 +218,11 @@ namespace G4.Recorders.Uia.Domain.Overlays
         /// <inheritdoc />
         protected override void Dispose(bool disposing)
         {
-            // Release the caption font together with the window.
+            // Release the fonts together with the window.
             if (disposing)
             {
                 _font?.Dispose();
+                _captionFont?.Dispose();
             }
 
             base.Dispose(disposing);
@@ -189,7 +234,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
             // Press the part under the left button, which darkens it until the button is released, as a button does.
             base.OnMouseDown(e);
             var index = e.Button == MouseButtons.Left
-                ? OverlayPlacement.FindPartIndex(partWidths: _partWidths, x: e.X)
+                ? FindPart(x: e.X)
                 : NoPart;
             SetPartState(hoveredIndex: _hoveredIndex, pressedIndex: index);
         }
@@ -207,7 +252,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
         {
             // Light the part under the pointer, so the user sees which builder a click opens.
             base.OnMouseMove(e);
-            var index = OverlayPlacement.FindPartIndex(partWidths: _partWidths, x: e.X);
+            var index = FindPart(x: e.X);
             SetPartState(hoveredIndex: index, pressedIndex: _pressedIndex);
         }
 
@@ -221,7 +266,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
 
             // Open the builder only for a left click released on the part it was pressed on, as a button does; a
             // press dropped by leaving the chip, or released on another part, does nothing.
-            var index = OverlayPlacement.FindPartIndex(partWidths: _partWidths, x: e.X);
+            var index = FindPart(x: e.X);
             var isClick = e.Button == MouseButtons.Left && index == pressedIndex;
             var isKnownPart = index >= 0 && index < _modes.Length;
             if (isClick && isKnownPart)
@@ -233,15 +278,36 @@ namespace G4.Recorders.Uia.Domain.Overlays
         /// <inheritdoc />
         protected override void OnPaint(PaintEventArgs e)
         {
-            // Draw each part like a secondary button: the surface, darker while pressed under the pointer, with its
-            // caption centered in the regular text color.
+            // Draw the element caption first: a darker block in muted monospace text, which names the element and is
+            // no button.
             base.OnPaint(e);
             var font = _font ?? Font;
-            const TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
-                TextFormatFlags.NoPadding;
+            var height = ClientSize.Height;
+            const TextFormatFlags centered = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+            if (_captionWidth > 0)
+            {
+                var captionBounds = new Rectangle(x: 0, y: 0, width: _captionWidth, height);
+                using var captionFill = new SolidBrush(_palette.Header);
+                e.Graphics.FillRectangle(captionFill, captionBounds);
+                TextRenderer.DrawText(
+                    dc: e.Graphics,
+                    text: _caption,
+                    font: _captionFont ?? font,
+                    bounds: captionBounds,
+                    foreColor: _palette.MutedText,
+                    flags: centered
+                );
+            }
+
+            // Draw each part like a secondary button: the surface, darker while pressed under the pointer, with the
+            // icon of its step type and its caption in the regular text color.
+            var fontHeight = font.Height;
+            var iconSize = OverlayIcons.GetIconSize(fontHeight);
+            var partPadding = (int)Math.Ceiling(PaddingX * _scale);
             for (var index = 0; index < _modes.Length && index < _partWidths.Length; index++)
             {
-                var part = GetPartBounds(partWidths: _partWidths, index, height: ClientSize.Height);
+                var part = GetPartBounds(index, height);
                 var isPressedUnderPointer = index == _pressedIndex && index == _hoveredIndex;
                 if (isPressedUnderPointer)
                 {
@@ -249,27 +315,43 @@ namespace G4.Recorders.Uia.Domain.Overlays
                     e.Graphics.FillRectangle(fill, part);
                 }
 
+                var iconArea = new Rectangle(
+                    x: part.Left + partPadding,
+                    y: part.Top + ((part.Height - iconSize) / 2),
+                    width: iconSize,
+                    height: iconSize);
+                OverlayIcons.WriteIcon(graphics: e.Graphics, options: new OverlayIcons.WriteIconOptions
+                {
+                    Area = iconArea,
+                    Color = _palette.Text,
+                    Mode = _modes[index]
+                });
+
+                var textLeft = iconArea.Right + GetIconGap(fontHeight);
                 TextRenderer.DrawText(
                     dc: e.Graphics,
-                    text: GetCaption(_modes[index]),
+                    text: OverlayModeSwitch.GetCaption(_modes[index]),
                     font: font,
-                    bounds: part,
+                    bounds: Rectangle.FromLTRB(left: textLeft, top: part.Top, right: part.Right, bottom: part.Bottom),
                     foreColor: _palette.Text,
-                    flags
+                    flags: TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding
                 );
             }
 
-            // Outline the whole chip and divide its parts in the border color, so every part reads as a button with a
-            // closed border; DrawRectangle covers its width and height plus one pixel, so both are one pixel short.
+            // Outline the whole chip and divide the caption and the parts in the soft border color, so every part
+            // reads as a button with a closed border; DrawRectangle covers its width and height plus one pixel, so
+            // both are one pixel short.
             var right = ClientSize.Width - 1;
             var bottom = ClientSize.Height - 1;
-            var height = ClientSize.Height;
-            using var borderPen = new Pen(_palette.Border);
+            using var borderPen = new Pen(_palette.BorderSoft);
             e.Graphics.DrawRectangle(borderPen, Rectangle.FromLTRB(left: 0, top: 0, right, bottom));
-            for (var index = 1; index < _partWidths.Length; index++)
+            for (var index = 0; index < _partWidths.Length; index++)
             {
-                var divider = GetPartBounds(partWidths: _partWidths, index, height).Left;
-                e.Graphics.DrawLine(borderPen, x1: divider, y1: 0, x2: divider, y2: height);
+                var divider = GetPartBounds(index, height).Left;
+                if (divider > 0)
+                {
+                    e.Graphics.DrawLine(borderPen, x1: divider, y1: 0, x2: divider, y2: height);
+                }
             }
 
             // Outline the hovered part in the accent, as a hovered button lights its border; the outline covers the
@@ -280,7 +362,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 return;
             }
 
-            var hovered = GetPartBounds(partWidths: _partWidths, index: _hoveredIndex, height);
+            var hovered = GetPartBounds(index: _hoveredIndex, height);
             using var accentPen = new Pen(_accent);
             var hoveredOutline = Rectangle.FromLTRB(
                 left: hovered.Left,
@@ -337,21 +419,27 @@ namespace G4.Recorders.Uia.Domain.Overlays
             Invalidate();
         }
 
-        // Returns the caption of a mode's part, which names the action the part starts.
-        private static string GetCaption(string mode)
+        // Finds the part at a horizontal position of the chip. The element caption is no part, so a position on it
+        // finds none; right of the caption the parts are found as OverlayPlacement finds them.
+        private int FindPart(int x)
         {
-            return mode == OverlayBuilderModes.Wait ? "+ Wait" : "+ Assert";
+            var partX = x - _captionWidth;
+
+            return partX < 0 ? NoPart : OverlayPlacement.FindPartIndex(partWidths: _partWidths, x: partX);
         }
 
-        // Gets the bounds of a part: its width, after the widths of the parts on its left, at the chip height.
-        private static Rectangle GetPartBounds(int[] partWidths, int index, int height)
+        // Gets the bounds of a part: after the element caption and the parts on its left, at the chip height.
+        private Rectangle GetPartBounds(int index, int height)
         {
-            // Add up the widths on the left of the part, which gives its left edge.
-            var left = partWidths.Take(index).Sum();
-            var size = new Size(width: partWidths[index], height);
+            // Add up the caption and the widths on the left of the part, which gives its left edge.
+            var left = _captionWidth + _partWidths.Take(index).Sum();
+            var size = new Size(width: _partWidths[index], height);
 
             return new Rectangle(location: new Point(x: left, y: 0), size);
         }
+
+        // Gets the gap between an icon and its caption: a third of the font height.
+        private static int GetIconGap(int fontHeight) => Math.Max(3, fontHeight / 3);
         #endregion
     }
 }

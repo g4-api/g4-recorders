@@ -78,8 +78,8 @@ If the section is missing, the recorder still works. It falls back to a built-in
 ## Step 4: Set up the frame and the assert and wait chip
 
 While a client records, the recorder frames the element it targets. When the pointer rests on an element, a chip
-with a `+ Assert` part and a `+ Wait` part appears above it. Each part opens a builder: `+ Assert` records an
-assertion step, and `+ Wait` records a wait step with a timeout. All of this is set in `assertions.json`, next to
+that names the element appears above it, with an `Assert` part and a `Wait` part. Each part opens a builder: `Assert`
+records an assertion step, and `Wait` records a wait step with a timeout. All of this is set in `assertions.json`, next to
 `appsettings.json`.
 
 1. Open `assertions.json` in a text editor.

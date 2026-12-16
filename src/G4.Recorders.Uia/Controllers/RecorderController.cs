@@ -1,7 +1,7 @@
 using G4.Recorders.Common.Domain.Models;
 using G4.Recorders.Common.Domain;
 using G4.Recorders.Uia.Domain;
-using G4.Recorders.Uia.Domain.Overlays;
+using G4.Recorders.Common.Domain.Overlays;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;

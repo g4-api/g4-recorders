@@ -63,6 +63,14 @@ shape stays identical.
 
 The event catalog moved to [docs/events/chromium-events.md](../../docs/events/chromium-events.md). It lists every `event` name, its trigger, its `type` and its `value`.
 
+### Assertions and waits
+
+While a client records, the content script frames the targeted element and offers an `Assert` and `Wait` chip that
+opens a builder, like the UIA recorder. An added step is sent as an event of type `Assertion` or `Wait`. The recorder
+host owns the settings and the vocabulary in its `assertions.json` and sends them through `ReceiveRecorderSettings`;
+the worker keeps them in `chrome.storage.session`, where every frame reads them. See
+[docs/events/assertions.md](../../docs/events/assertions.md#chromium-recorder).
+
 ## Project layout
 
 ```text
@@ -82,6 +90,12 @@ lib/
   dom-context.js        Base64 snapshot of the markup around the target
   dom-mapper.js         element -> node, chain builder
   event-catalog.js      DOM event -> { type, event, value }
+  element-values.js     live element values for the assertion and wait builder
+  step-check.js         live check of the builder: would the step pass right now
+  step-overlay-icons.js the check list and stopwatch icons of the two step types
+  step-overlay-styles.js style sheet of the in-page overlay (parameters, layout, visual)
+  step-overlay-view.js  target frame, chip and builder inside a closed shadow root
+  step-overlay.js       overlay controller: targeting, the rest before the chip, added steps
   signalr-connection.js wrapper over the official SignalR client
   form-controls.js      on/off switch + themed number field enhancers
 css/                    parameters / layout / visual split per component (+ fonts.css,

@@ -27,7 +27,8 @@
         HUB_METHOD_NAMES,
         SERVER_CLOSE_BROWSER_NAME,
         SERVER_LOCATOR_TEST_REQUEST_NAME,
-        SERVER_PEEK_REQUEST_NAME
+        SERVER_PEEK_REQUEST_NAME,
+        SERVER_RECORDER_SETTINGS_NAME
     } = namespace.constants;
 
     // Human-readable connection states surfaced to the rest of the extension. These are
@@ -58,6 +59,8 @@
      * @param {(request: object) => Promise<void>} [options.onLocatorTestRequested] Called for a
      *   correlated on-demand locator test request.
      * @param {(request: object) => Promise<void>} options.onPeekRequested Called for a correlated DOM peek request.
+     * @param {(message: object) => void} [options.onRecorderSettings] Called with the overlay
+     *   settings envelope ({ value }) whenever the recorder sends it; value is null for no overlay.
      * @returns {object} The connection handle.
      */
     function newRecorderConnection(options) {
@@ -69,7 +72,8 @@
             onDisconnected,
             onCloseBrowser,
             onLocatorTestRequested,
-            onPeekRequested
+            onPeekRequested,
+            onRecorderSettings
         } = options;
 
         // The official client is exposed as a global by the vendored UMD build. Fail
@@ -147,6 +151,12 @@
         // live browser while the recording is running.
         if (onLocatorTestRequested) {
             hubConnection.on(SERVER_LOCATOR_TEST_REQUEST_NAME, onLocatorTestRequested);
+        }
+
+        // Receive the overlay settings the recorder owns: sent after registration and again on
+        // every change, so the page overlay always matches the recorder file and client overrides.
+        if (onRecorderSettings) {
+            hubConnection.on(SERVER_RECORDER_SETTINGS_NAME, onRecorderSettings);
         }
 
         /**

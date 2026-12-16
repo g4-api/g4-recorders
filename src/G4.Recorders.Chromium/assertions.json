@@ -1,0 +1,157 @@
+{
+	"G4": {
+		"Target": "Hover",
+		"Frame": {
+			"Enabled": true,
+			"Color": "#00B4FF",
+			"Thickness": 2
+		},
+		"Assertions": {
+			"Enabled": true,
+			"EventName": "Assert",
+			"WaitMilliseconds": 1500,
+			"Operators": [
+				{
+					"Value": "Equal",
+					"Label": "equals"
+				},
+				{
+					"Value": "NotEqual",
+					"Label": "does not equal"
+				},
+				{
+					"Value": "Match",
+					"Label": "matches (regular expression)"
+				},
+				{
+					"Value": "NotMatch",
+					"Label": "does not match (regular expression)"
+				},
+				{
+					"Value": "Greater",
+					"Label": "is greater than"
+				},
+				{
+					"Value": "GreaterEqual",
+					"Label": "is greater than or equal to"
+				},
+				{
+					"Value": "Lower",
+					"Label": "is lower than"
+				},
+				{
+					"Value": "LowerEqual",
+					"Label": "is lower than or equal to"
+				}
+			],
+			"Conditions": [
+				{
+					"Value": "ElementText",
+					"Label": "Text",
+					"Source": "Text",
+					"Operators": [
+						"Equal",
+						"NotEqual",
+						"Match",
+						"NotMatch"
+					]
+				},
+				{
+					"Value": "ElementTextLength",
+					"Label": "Text length",
+					"Source": "TextLength",
+					"Operators": [
+						"Equal",
+						"NotEqual",
+						"Greater",
+						"GreaterEqual",
+						"Lower",
+						"LowerEqual"
+					]
+				},
+				{
+					"Value": "ElementAttribute",
+					"Label": "Attribute",
+					"RequiresAttribute": true,
+					"Operators": [
+						"Equal",
+						"NotEqual",
+						"Match",
+						"NotMatch"
+					]
+				},
+				{
+					"Value": "ElementExists",
+					"Label": "Exists",
+					"RequiresExpected": false,
+					"Operators": []
+				},
+				{
+					"Value": "ElementNotExists",
+					"Label": "Not exists",
+					"RequiresExpected": false,
+					"Operators": []
+				},
+				{
+					"Value": "ElementCount",
+					"Label": "Count",
+					"Operators": [
+						"Equal",
+						"NotEqual",
+						"Greater",
+						"GreaterEqual",
+						"Lower",
+						"LowerEqual"
+					]
+				},
+				{
+					"Value": "ElementVisible",
+					"Label": "Visible",
+					"Source": "IsVisible",
+					"RequiresExpected": false,
+					"Operators": []
+				},
+				{
+					"Value": "ElementNotVisible",
+					"Label": "Not visible",
+					"Source": "IsNotVisible",
+					"RequiresExpected": false,
+					"Operators": []
+				},
+				{
+					"Value": "ElementEnabled",
+					"Label": "Enabled",
+					"Source": "IsEnabled",
+					"RequiresExpected": false,
+					"Operators": []
+				},
+				{
+					"Value": "ElementDisabled",
+					"Label": "Disabled",
+					"Source": "IsDisabled",
+					"RequiresExpected": false,
+					"Operators": []
+				},
+				{
+					"Value": "ElementSelected",
+					"Label": "Selected",
+					"Source": "IsSelected",
+					"RequiresExpected": false,
+					"Operators": []
+				},
+				{
+					"Value": "ElementNotSelected",
+					"Label": "Not selected",
+					"Source": "IsNotSelected",
+					"RequiresExpected": false,
+					"Operators": []
+				}
+			]
+		},
+		"Waits": {
+			"Enabled": true,
+			"EventName": "WaitFlow",
+			"TimeoutMilliseconds": 10000
+		}
+	}
+}

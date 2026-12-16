@@ -9,8 +9,8 @@
  *
  * @remarks
  * This file is the last entry in the manifest content-script list, so the constants,
- * settings, contract, locator, accessibility, candidate, DOM context, mapper, monitor, catalog, and
- * drag modules are already attached to the shared g4Recorder namespace by the time this code runs.
+ * settings, contract, locator, accessibility, candidate, DOM context, mapper, monitor, catalog,
+ * drag, and overlay modules are already attached to the shared g4Recorder namespace by the time this code runs.
  */
 (function initializeContentScriptModule(globalScope) {
     // Read the shared modules this script composes. All are loaded earlier in the list.
@@ -25,9 +25,10 @@
         locatorCandidates,
         locatorMonitor,
         mapper,
-        settings
+        settings,
+        stepOverlay
     } = namespace;
-    const { MESSAGE_CHANNELS } = constants;
+    const { MESSAGE_CHANNELS, OVERLAY_SETTINGS_STORAGE_KEY } = constants;
 
     // The content script runs in an isolated world per frame, so a module-level settings
     // cache is the simplest correct place to hold the latest user preferences for the
@@ -113,6 +114,10 @@
     // How long the locator of this frame's own <iframe> element is reused. It is sent with every
     // event of the frame, and recomputing it each time would repeat the same work on the parent.
     const FRAME_LOCATOR_LIFETIME_MILLISECONDS = 3000;
+
+    // The in-page overlay of this frame: the target frame, and the chip and builder that add
+    // assertion and wait steps. Created at startup and idle until the recorder sends its settings.
+    let overlay = null;
 
     // The cached frame locator and the time it was resolved. Module-level because the cache
     // spans every event of this frame; each frame runs its own isolated copy of this script.
@@ -314,6 +319,31 @@
     }
 
     /**
+     * Resolves the DOM context limits of an added assertion or wait step.
+     *
+     * @remarks
+     * Compute-only over the module settings cache. A step reads an element like an element action
+     * does, so it carries the same context for a client that heals its locator. Its event name is
+     * configured by the recorder, so it is not looked up in the element action names.
+     *
+     * @returns {object|null} The limits ({ ancestorLevels, maximumKilobytes }), or null when the
+     *   context is switched off.
+     */
+    function getStepDomContextOptions() {
+        // Settings that have not loaded yet, or a switched-off setting, attach no context.
+        const isDomContextEnabled = Boolean(activeSettings && activeSettings.isDomContextEnabled);
+
+        if (!isDomContextEnabled) {
+            return null;
+        }
+
+        return {
+            ancestorLevels: activeSettings.domContextAncestorLevels,
+            maximumKilobytes: activeSettings.domContextMaximumKilobytes
+        };
+    }
+
+    /**
      * Builds the hot-test record of a recording, or null when it has nothing to test.
      *
      * @remarks
@@ -322,13 +352,15 @@
      * and this document's identity. An element inside a shadow root is included: its shadow path
      * is tested against the element and its other locators against the host.
      *
-     * @param {object} recording The built recording ({ element, recordingEvent, ... }).
+     * @param {object} recording The built recording ({ element, recordingEvent, ... }). An added
+     *   assertion or wait step marks itself with isElementStep, because its event name is configured.
      * @returns {object|null} The record, or null when hot testing does not apply.
      */
     function getLocatorRecord(recording) {
-        // Hot testing can be switched off, and only element actions have locators worth testing.
+        // Hot testing can be switched off, and only element actions and steps have locators worth testing.
         const isHotTestingEnabled = Boolean(activeSettings.isLocatorHotTestingEnabled);
-        const isElementEvent = DOM_CONTEXT_EVENT_NAMES.has(recording.recordingEvent.event);
+        const isElementEvent = DOM_CONTEXT_EVENT_NAMES.has(recording.recordingEvent.event)
+            || recording.isElementStep === true;
         const isRecordable = isHotTestingEnabled && isElementEvent && Boolean(recording.element);
 
         if (!isRecordable) {
@@ -503,6 +535,11 @@
     function onRecordableEvent(domEvent) {
         // Do nothing until settings have loaded, so toggles are always respected.
         if (!activeSettings) {
+            return;
+        }
+
+        // Input on the recorder's own chip and builder is never recorded.
+        if (testOverlayEvent(domEvent)) {
             return;
         }
 
@@ -752,6 +789,11 @@
             return;
         }
 
+        // Text typed into the recorder's own builder is never recorded.
+        if (testOverlayEvent(domEvent)) {
+            return;
+        }
+
         // Respect the toggle that governs typed-text capture.
         if (!activeSettings.enabledEvents.input) {
             return;
@@ -930,6 +972,11 @@
     function onHoverMove(domEvent) {
         // Ignore programmatic/synthetic movement: only a real pointer resting should record.
         if (!domEvent.isTrusted) {
+            return;
+        }
+
+        // The pointer on the recorder's own chip or builder is not on the page.
+        if (testOverlayEvent(domEvent)) {
             return;
         }
 
@@ -1132,6 +1179,11 @@
     function onDragPress(domEvent) {
         // A new press always starts from a clean state.
         pendingDrag = null;
+
+        // A press on the recorder's own chip or builder, such as moving the builder, is no page drag.
+        if (testOverlayEvent(domEvent)) {
+            return;
+        }
 
         // Do nothing until settings have loaded, so toggles are always respected.
         const isDragEnabled = Boolean(activeSettings) && Boolean(activeSettings.enabledEvents.dragAndDrop);
@@ -1573,6 +1625,12 @@
         }
 
         let element = document.activeElement;
+
+        // While the recorder's own builder holds the focus, no page element does.
+        if (testOverlayHost(element)) {
+            return null;
+        }
+
         let shadowRoot = locator.getShadowRoot(element);
 
         // Descend through every shadow-root focus boundary, open or closed, to recover the actual
@@ -1603,6 +1661,14 @@
      */
     function resolveElementFromPoint(clientX, clientY) {
         let element = document.elementFromPoint(clientX, clientY);
+
+        // The recorder's own chip and builder sit above the page; look through them at the page
+        // element beneath, so they never become a target.
+        if (testOverlayHost(element)) {
+            element = document.elementsFromPoint(clientX, clientY)
+                .find((candidate) => !testOverlayHost(candidate)) || null;
+        }
+
         let shadowRoot = locator.getShadowRoot(element);
 
         // Reapply the same viewport point inside every shadow root, open or closed, until no
@@ -1626,6 +1692,145 @@
         return element && element.nodeType === Node.ELEMENT_NODE
             ? element
             : null;
+    }
+
+    /**
+     * Builds the recording of an assertion or wait step added through the in-page builder.
+     *
+     * @remarks
+     * Compute-only. The step is recorded against the element the builder was opened on, with the
+     * same chain as an element action: its verified locators and, when enabled, its DOM context.
+     * The event is named as the recorder configures it and typed "Assertion" or "Wait", which is
+     * how clients detect a step. Only the parts the condition takes are sent.
+     *
+     * @param {object} addition The added step ({ element, eventName, step }).
+     * @returns {object} The recording ({ element, isElementStep, isFrameSwitchTrigger, recordingEvent }).
+     */
+    function newStepRecording(addition) {
+        const { element, eventName, step } = addition;
+
+        // Build the ancestor chain rooted at the asserted element. A step has no pointer position.
+        const chain = mapper.newChainFromElement({
+            element,
+            trigger: eventName,
+            point: null,
+            domContextOptions: getStepDomContextOptions(),
+            locatorSettings: getLocatorSettings()
+        });
+
+        // Copy the step parts the builder set; a part the condition does not take stays absent.
+        const value = { condition: step.condition };
+        const optionalNames = ["operator", "expected", "attribute", "actual", "timeoutMilliseconds"];
+
+        optionalNames.forEach((name) => {
+            if (step[name] !== undefined) {
+                value[name] = step[name];
+            }
+        });
+
+        // Stamp the moment the user pressed Add, so the step keeps its place between the actions.
+        const recordingEvent = contract.newRecordingEvent({
+            chain,
+            event: eventName,
+            machineName: document.location.hostname,
+            timestamp: Date.now(),
+            type: step.mode,
+            value
+        });
+
+        // A step runs in the frame of its element, so it may switch the active frame like a click.
+        return {
+            element,
+            isElementStep: true,
+            isFrameSwitchTrigger: true,
+            recordingEvent
+        };
+    }
+
+    /**
+     * Applies overlay settings the background worker published.
+     *
+     * @param {object} changes The storage change record, keyed by storage key.
+     * @param {string} areaName The storage area that changed.
+     * @returns {void}
+     */
+    function onOverlaySettingsChanged(changes, areaName) {
+        // Only the overlay key of the session area matters here.
+        const change = changes[OVERLAY_SETTINGS_STORAGE_KEY];
+        const isOverlayChange = areaName === "session" && Boolean(change) && Boolean(overlay);
+
+        if (!isOverlayChange) {
+            return;
+        }
+
+        overlay.setSettings(change.newValue || null);
+    }
+
+    /**
+     * Records an assertion or wait step the user added through the in-page builder.
+     *
+     * @remarks
+     * Owns the step flow. Text still pending in a field is committed first, so the step follows
+     * the typing that came before it.
+     *
+     * @param {object} addition The added step ({ element, eventName, step }).
+     * @returns {void}
+     */
+    function onStepAdded(addition) {
+        // Close the open field session, so its SendKeys is sent ahead of the step.
+        sendPendingTyping();
+
+        // Build the step and forward it to the background worker like any other event.
+        sendRecordingMessage(newStepRecording(addition));
+    }
+
+    /**
+     * Creates the in-page overlay of this frame and applies the settings the recorder published.
+     *
+     * @remarks
+     * Owns the overlay startup. The overlay draws nothing until settings arrive: the worker
+     * publishes them while a client records and removes them when the last one leaves. A frame
+     * that cannot read the session storage keeps the overlay off and records as before.
+     *
+     * @returns {Promise<void>} Resolves once the stored settings were applied.
+     */
+    async function startOverlay() {
+        overlay = stepOverlay.newStepOverlay({
+            onStepAdded,
+            resolveElementFromPoint,
+            resolveFocusedElement
+        });
+
+        // Follow later changes first, so a change during the read below is not missed.
+        chrome.storage.onChanged.addListener(onOverlaySettingsChanged);
+
+        try {
+            const stored = await chrome.storage.session.get(OVERLAY_SETTINGS_STORAGE_KEY);
+
+            overlay.setSettings(stored[OVERLAY_SETTINGS_STORAGE_KEY] || null);
+        } catch {
+            // The session storage is not shared with this frame; the overlay stays off.
+        }
+    }
+
+    /**
+     * Tests whether a DOM event belongs to the recorder's own overlay.
+     *
+     * @param {Event} domEvent The event about to be recorded.
+     * @returns {boolean} True when the event started on the chip or the builder.
+     */
+    function testOverlayEvent(domEvent) {
+        return Boolean(overlay) && overlay.testOwnEvent(domEvent);
+    }
+
+    /**
+     * Tests whether an element is the host of the recorder's own overlay.
+     *
+     * @param {Element|null} element The element to test.
+     * @returns {boolean} True for the overlay host.
+     */
+    function testOverlayHost(element) {
+        return Boolean(overlay) && Boolean(element) && element === overlay.getHost();
     }
 
     /**
@@ -1820,6 +2025,9 @@
 
         // Begin capturing interactions in this frame.
         startListeners();
+
+        // Create the in-page overlay; it stays idle until the recorder publishes its settings.
+        await startOverlay();
 
         // Re-test the locators an earlier load of this page recorded, now that it loaded again.
         if (activeSettings.isLocatorHotTestingEnabled) {
