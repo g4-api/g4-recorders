@@ -3,6 +3,7 @@ using G4.Recorders.Chromium.Domain.Hubs;
 using G4.Recorders.Chromium.Domain.Middlewares;
 using G4.Recorders.Common.Domain;
 using G4.Recorders.Common.Domain.Models;
+using G4.Recorders.Common.Domain.Overlays;
 
 using CommandBridge;
 
@@ -16,6 +17,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.OpenApi;
 
@@ -43,6 +45,21 @@ ControllerUtilities.WriteChromiumAsciiLogo(version: "0000.00.00.0000");
 
 // Create a new instance of the WebApplicationBuilder with the provided command-line arguments.
 var builder = WebApplication.CreateBuilder(args);
+
+// Load the overlay and assertion vocabulary from its own file in the same configuration tree. The file is optional
+// and reloads on change; a missing or broken file turns assertions off with a logged warning instead of stopping the
+// recorder, so load failures are ignored here and reported by the overlay settings provider. The file goes right after
+// the appsettings files, so environment variables and command-line arguments still override it.
+var assertionsSource = new JsonConfigurationSource
+{
+    FileProvider = builder.Environment.ContentRootFileProvider,
+    OnLoadException = context => context.Ignore = true,
+    Optional = true,
+    Path = "assertions.json",
+    ReloadOnChange = true
+};
+var lastJsonIndex = builder.Configuration.Sources.ToList().FindLastIndex(source => source is JsonConfigurationSource);
+builder.Configuration.Sources.Insert(index: lastJsonIndex + 1, item: assertionsSource);
 
 #region *** Url & Kestrel ***
 // Configure the URLs that the Kestrel web server should listen on.
@@ -218,6 +235,11 @@ builder.Services.AddSingleton<IChromiumRecorderLauncher, ChromiumRecorderLaunche
 // Register the event capture service as a singleton (stateless; owns the broadcast of recorder
 // events pushed by the extension, mirroring the desktop UIA capture service's broadcast).
 builder.Services.AddSingleton<IChromiumEventCaptureService, ChromiumEventCaptureService>();
+
+// Register the overlay settings as a singleton: the recorder file owns the assertion vocabulary, a consumer may
+// override a few switches, and the relay forwards every change to the extension, which draws the overlay in the page.
+builder.Services.AddSingleton<RecorderOverlaySettingsProvider>();
+builder.Services.AddHostedService<ChromiumOverlaySettingsRelay>();
 
 // Register the domain aggregate as a transient facade over the launcher and repository, so
 // consumers inject a single IChromiumRecorderDomain instead of each service individually.

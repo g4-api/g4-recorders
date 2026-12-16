@@ -172,7 +172,7 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
             // Mute a disabled button in either style, so it reads as unavailable.
             if (!Enabled)
             {
-                return (_palette.Surface, _palette.Border, _palette.MutedText);
+                return (_palette.Surface, _palette.BorderSoft, _palette.MutedText);
             }
 
             // Light a hovered button only with the G4 palette; High Contrast keeps the system pair readable as it is.
@@ -198,7 +198,7 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
             // hover or focus.
             var isLit = _isHovered || Focused;
             var secondaryFill = _isPressed ? _palette.Background : _palette.Surface;
-            var secondaryBorder = isLit ? _palette.Accent : _palette.Border;
+            var secondaryBorder = isLit ? _palette.Accent : _palette.BorderSoft;
 
             return (secondaryFill, secondaryBorder, _palette.Text);
         }

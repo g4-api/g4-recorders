@@ -7,7 +7,7 @@ using System.Threading;
 
 using G4.Recorders.Common.Domain.Models;
 
-namespace G4.Recorders.Uia.Domain.Overlays
+namespace G4.Recorders.Common.Domain.Overlays
 {
     /// <summary>
     /// Owns the overlay settings in effect for the recorder process: the configuration file values, with the runtime
@@ -21,7 +21,8 @@ namespace G4.Recorders.Uia.Domain.Overlays
     /// <see cref="SetOptions"/>; the override is process-wide and lasts until
     /// <see cref="ResetOptions"/>, which the hub calls when the last client disconnects. Readers on any thread get an
     /// immutable snapshot through <see cref="Current"/>; every change replaces the snapshot atomically. The provider is a
-    /// process-wide singleton.
+    /// process-wide singleton. <see cref="Changed"/> fires after every published snapshot, so a recorder that draws its
+    /// overlay in another process, such as the Chromium recorder extension, can be told about the change.
     /// </remarks>
     public sealed class RecorderOverlaySettingsProvider
     {
@@ -62,6 +63,17 @@ namespace G4.Recorders.Uia.Domain.Overlays
             Reload();
             ChangeToken.OnChange(changeTokenProducer: _configuration.GetReloadToken, changeTokenConsumer: Reload);
         }
+        #endregion
+
+        #region *** Events       ***
+        /// <summary>
+        /// Occurs after the settings in effect were replaced: a configuration reload, a client override or its reset.
+        /// </summary>
+        /// <remarks>
+        /// The event is raised outside the provider lock, on the thread that made the change, which is a configuration
+        /// reload thread or a request thread. Handlers read <see cref="Current"/> and never block.
+        /// </remarks>
+        public event EventHandler Changed;
         #endregion
 
         #region *** Properties   ***
@@ -111,6 +123,9 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 _options = null;
                 Volatile.Write(ref _current, NewEffectiveSettings(_fileSettings, options: null));
             }
+
+            // Tell the listeners outside the lock, so a slow handler never holds up a reload.
+            Changed?.Invoke(sender: this, e: EventArgs.Empty);
         }
 
         /// <summary>
@@ -133,6 +148,8 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 Volatile.Write(ref _current, NewEffectiveSettings(_fileSettings, options));
             }
 
+            // Tell the listeners outside the lock, so a slow handler never holds up a reload.
+            Changed?.Invoke(sender: this, e: EventArgs.Empty);
             return GetOptions();
 
             // Asserts the override values the overlay cannot use: an unknown target and a wait timeout of zero or less.
@@ -192,6 +209,10 @@ namespace G4.Recorders.Uia.Domain.Overlays
                     }
                 }
             }
+
+            // Tell the listeners outside the lock; a failed reload that kept the previous settings is reported too,
+            // which costs one repeated notification and keeps this path simple.
+            Changed?.Invoke(sender: this, e: EventArgs.Empty);
         }
 
         // Applies an override to the file settings and returns a new snapshot; the inputs are never modified. The

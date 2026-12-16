@@ -266,7 +266,8 @@ async function connectWithSettings() {
         onDisconnected: onDisconnected,
         onCloseBrowser: onCloseBrowserRequested,
         onLocatorTestRequested: onLocatorTestRequested,
-        onPeekRequested: onPeekRequested
+        onPeekRequested: onPeekRequested,
+        onRecorderSettings: onRecorderSettingsReceived
     });
 
     // Attempt the connection; report status first so the UI shows "connecting", and let
@@ -279,6 +280,37 @@ async function connectWithSettings() {
         console.error("[g4-recorder] hub connection failed:", error);
 
         sendStatusToListeners();
+    }
+}
+
+/**
+ * Returns the URL of a tab when it shows the launcher's bootstrap page.
+ *
+ * @remarks
+ * Compute-only. A loading tab has only a pending URL; either one identifies the page.
+ *
+ * @param {object} tab The tab to read ({ url, pendingUrl }).
+ * @returns {URL|null} The parsed URL of a bootstrap tab, or null for any other tab.
+ */
+function getBootstrapTabUrl(tab) {
+    const urlText = tab
+        ? tab.url || tab.pendingUrl
+        : "";
+
+    // A tab the extension may not read reports no URL at all.
+    if (typeof urlText !== "string" || urlText === "") {
+        return null;
+    }
+
+    // Parse defensively; internal pages can carry text that is not a URL.
+    try {
+        const tabUrl = new URL(urlText);
+
+        return tabUrl.pathname === constants.BOOTSTRAP_PAGE_PATH
+            ? tabUrl
+            : null;
+    } catch {
+        return null;
     }
 }
 
@@ -1081,8 +1113,33 @@ function onDisconnected() {
     sessionState.sessionId = null;
     sessionState.startedAtMilliseconds = null;
 
+    // Without a recorder nobody records, so the page overlay goes with the connection.
+    setOverlaySettings(null);
+
     // Publish the disconnected status to any open page.
     sendStatusToListeners();
+}
+
+/**
+ * Receives the overlay settings the recorder owns and publishes them to every frame.
+ *
+ * @remarks
+ * Owns the hand-over from the hub to the content scripts. The recorder sends the settings after
+ * registration and on every change: the target, the frame, and the assertion and wait chip with
+ * their vocabulary. An envelope without a value means no client records, which removes the overlay.
+ *
+ * @param {object} message The settings envelope ({ value }).
+ * @returns {void}
+ */
+function onRecorderSettingsReceived(message) {
+    const isSettingsPresent = message !== null
+        && typeof message === "object"
+        && message.value !== null
+        && typeof message.value === "object";
+
+    setOverlaySettings(isSettingsPresent
+        ? message.value
+        : null);
 }
 
 /**
@@ -2084,6 +2141,52 @@ function setEventLocators(recordingEvents, verdict) {
 }
 
 /**
+ * Reads the recorder hub from a tab that shows the launcher's bootstrap page.
+ *
+ * @remarks
+ * Owns the fallback of the bootstrap hand-over. Normally the content script of the bootstrap page
+ * reports the hub. A freshly launched browser can load that page before it finished loading the
+ * extension, and then no content script runs there, so the worker would stay on the default hub
+ * and send its events to whatever recorder listens on the default port. The worker therefore
+ * looks at the tab itself: the hub lives at the origin of the bootstrap page.
+ *
+ * @param {object} tab The tab to read ({ url, pendingUrl }); a tab outside the extension's host
+ *   permissions exposes neither and is ignored.
+ * @returns {Promise<void>} Resolves once the hub was set, or at once for any other tab.
+ */
+async function setHubFromBootstrapTab(tab) {
+    const tabUrl = getBootstrapTabUrl(tab);
+
+    if (!tabUrl) {
+        return;
+    }
+
+    await onSetHubRequested(tabUrl.origin + constants.SERVER_HUB_PATH);
+}
+
+/**
+ * Publishes the overlay settings to the content scripts, or removes them.
+ *
+ * @remarks
+ * Owns a storage side effect. The settings live in chrome.storage.session, which every content
+ * script reads at start and watches for changes, so all frames of all tabs draw the same overlay
+ * without a message fan-out. A failed write only leaves the overlay as it was.
+ *
+ * @param {object|null} overlaySettings The recorder overlay settings, or null for no overlay.
+ * @returns {void}
+ */
+function setOverlaySettings(overlaySettings) {
+    const storageKey = constants.OVERLAY_SETTINGS_STORAGE_KEY;
+    const storageWrite = overlaySettings
+        ? chrome.storage.session.set({ [storageKey]: overlaySettings })
+        : chrome.storage.session.remove(storageKey);
+
+    storageWrite.catch((error) => {
+        console.warn("[g4-recorder] overlay settings could not be stored:", resolveErrorMessage(error));
+    });
+}
+
+/**
  * Stops and disposes the current connection, if any.
  *
  * @remarks
@@ -2354,6 +2457,13 @@ function updateNavigationHistory(navigationDetails) {
     return { event, fromUrl };
 }
 
+// Let content scripts read the session storage, where the worker publishes the overlay settings
+// the recorder sent. The call is repeated on every worker start because the level is not kept.
+// Session storage holds only this extension's own recording state, and page scripts never get it.
+chrome.storage.session.setAccessLevel({ accessLevel: "TRUSTED_AND_UNTRUSTED_CONTEXTS" }).catch((error) => {
+    console.warn("[g4-recorder] session storage is not shared with pages:", resolveErrorMessage(error));
+});
+
 // Route every runtime message through the single handler above.
 chrome.runtime.onMessage.addListener(onRuntimeMessage);
 
@@ -2369,6 +2479,24 @@ if (chrome.webNavigation && chrome.webNavigation.onCommitted) {
         + "disabled. Confirm the 'webNavigation' permission is present and fully reload "
         + "the extension (remove and re-add it if a soft reload does not apply it)."
     );
+}
+
+// Read the hub from the launcher's bootstrap tab when its content script could not report it: a
+// tab that was already open when this worker started, or one that navigates there later.
+if (chrome.tabs && chrome.tabs.onUpdated) {
+    chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+        if (changeInfo.url) {
+            setHubFromBootstrapTab(tab);
+        }
+    });
+}
+
+if (chrome.tabs && chrome.tabs.query) {
+    chrome.tabs.query({})
+        .then((tabs) => Promise.all(tabs.map(setHubFromBootstrapTab)))
+        .catch(() => {
+            // Without the tab list the content script of the bootstrap page remains the only source.
+        });
 }
 
 // Track newly created tabs in the window-handle list so indices stay correct.

@@ -49,6 +49,11 @@
     // client can test a locator against the live browser while the recording is running.
     const SERVER_LOCATOR_TEST_REQUEST_NAME = "ReceiveLocatorTestRequest";
 
+    // Name of the server-to-extension message that carries the overlay settings: the target frame,
+    // and the assertion and wait chip with their vocabulary. The payload is null while no client
+    // records, which removes the overlay. Must match ChromiumRecorderHub.ReceiveRecorderSettingsClientMethod.
+    const SERVER_RECORDER_SETTINGS_NAME = "ReceiveRecorderSettings";
+
     // The hub path appended to a server origin to form a full hub URL. Used when the launcher's
     // bootstrap page reports which server this freshly launched browser must connect to.
     const SERVER_HUB_PATH = "/hub/v4/g4/peek";
@@ -57,6 +62,11 @@
     // marker it reports the page origin's hub to the background worker instead of recording, so an
     // auto-launched browser connects back to the exact server that launched it.
     const BOOTSTRAP_META_NAME = "g4-recorder-bootstrap";
+
+    // The path of the launcher's bootstrap page on the recorder host. The worker recognizes an open
+    // bootstrap tab by it when the page loaded before the extension did, so its content script
+    // never ran there. Must match the path ChromiumRecorderLauncher opens.
+    const BOOTSTRAP_PAGE_PATH = "/recorder-bootstrap.html";
 
     // Runtime message channel names used with chrome.runtime messaging. Every message
     // exchanged between the content scripts, popup, options page, and background worker
@@ -90,11 +100,21 @@
         keyboard: "Keyboard",
         form: "Form",
         navigation: "Navigation",
-        context: "Context"
+        context: "Context",
+        // Steps the user adds through the in-page builder. Clients detect them by this type, so
+        // the recorder is free to name the event after the plugin that replays it.
+        assertion: "Assertion",
+        wait: "Wait"
     };
 
     // The chrome.storage.sync key under which all user settings are persisted.
     const SETTINGS_STORAGE_KEY = "g4RecorderSettings";
+
+    // The chrome.storage.session key under which the worker keeps the overlay settings the
+    // recorder sent. Content scripts read it and watch it, so every frame of every tab draws the
+    // same overlay; the worker removes it when the connection drops. Session storage is used
+    // because the settings belong to one recording and must not survive a browser restart.
+    const OVERLAY_SETTINGS_STORAGE_KEY = "g4RecorderOverlaySettings";
 
     // Default user settings. The settings store merges any stored values on top of
     // these defaults so a missing key always resolves to a safe value.
@@ -172,16 +192,19 @@
     // can accidentally mutate cross-context configuration at runtime.
     namespace.constants = Object.freeze({
         BOOTSTRAP_META_NAME,
+        BOOTSTRAP_PAGE_PATH,
         DEFAULT_HUB_URL,
         DEFAULT_SETTINGS,
         EVENT_TYPES,
         HUB_METHOD_NAMES,
         MESSAGE_CHANNELS,
+        OVERLAY_SETTINGS_STORAGE_KEY,
         SERVER_BROADCAST_NAME,
         SERVER_CLOSE_BROWSER_NAME,
         SERVER_HUB_PATH,
         SERVER_LOCATOR_TEST_REQUEST_NAME,
         SERVER_PEEK_REQUEST_NAME,
+        SERVER_RECORDER_SETTINGS_NAME,
         SETTINGS_STORAGE_KEY
     });
 })(globalThis);

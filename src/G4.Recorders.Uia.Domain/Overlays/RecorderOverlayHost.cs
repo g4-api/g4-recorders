@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 using G4.Recorders.Common.Domain.Models;
+using G4.Recorders.Common.Domain.Overlays;
 using G4.Recorders.Uia.Domain.Models;
 
 namespace G4.Recorders.Uia.Domain.Overlays
@@ -41,8 +42,18 @@ namespace G4.Recorders.Uia.Domain.Overlays
         #endregion
 
         #region *** Fields       ***
+        // Holds the frame of the element the builder was opened on, in physical pixels, which the builder is placed
+        // against.
+        private Rectangle _builderFrame;
+
         // Holds the builder window handle while it is shown, read by the keyboard hook; zero otherwise.
         private long _builderHandle;
+
+        // Holds the place the overlay last gave the builder; a different location means the user moved it.
+        private Point _builderPlacedLocation;
+
+        // Holds the work area of the monitor that shows the element the builder was opened on.
+        private Rectangle _builderWorkArea;
 
         // Holds the monotonic time at which the focus target last changed to another element, for the Both mode.
         private long _focusChangedMilliseconds;
@@ -324,6 +335,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 _builder.Dismissed += CloseBuilder;
                 _builder.ValueRequested += ReadElementValue;
                 _builder.Move += (_, _) => PublishOwnBounds();
+                _builder.SizeChanged += (_, _) => UpdateBuilderBounds();
 
                 // Start the refresh loop, release the starter, and pump messages until the thread exits.
                 _timer = new System.Windows.Forms.Timer { Interval = TickMilliseconds };
@@ -377,17 +389,41 @@ namespace G4.Recorders.Uia.Domain.Overlays
             });
             _builder.PerformLayout();
 
-            // Place the builder against the frame on the element's monitor, then show it and take focus.
-            var frame = OverlayPlacement.NewFrameBounds(target.Bounds, settings.Frame.Thickness);
-            var workArea = Screen.FromRectangle(target.Bounds).WorkingArea;
-            var bounds = OverlayPlacement.NewAnchoredBounds(frame, _builder.Size, workArea);
-            _builder.Location = bounds.Location;
+            // Place the builder against the frame on the element's monitor, then show it and take focus. The frame
+            // and the work area are kept, so the builder can be placed again when its height changes.
+            _builderFrame = OverlayPlacement.NewFrameBounds(target.Bounds, settings.Frame.Thickness);
+            _builderWorkArea = Screen.FromRectangle(target.Bounds).WorkingArea;
+            SetBuilderLocation();
             _builder.Show();
             _builder.Activate();
             OverlayNativeMethods.SetForegroundWindow(_builder.Handle);
 
             // Publish the builder as an own window, so its clicks and keys are never recorded.
             Interlocked.Exchange(ref _builderHandle, _builder.Handle.ToInt64());
+            PublishOwnBounds();
+        }
+
+        // Places the builder against the frame of its element and remembers the place, so a later move by the user
+        // can be told apart from this one.
+        private void SetBuilderLocation()
+        {
+            var bounds = OverlayPlacement.NewAnchoredBounds(_builderFrame, _builder.Size, _builderWorkArea);
+            _builderPlacedLocation = bounds.Location;
+            _builder.Location = bounds.Location;
+        }
+
+        // Follows a change of the builder height, which happens when the mode or the condition shows or hides a row.
+        // A builder the user has not moved is placed against its element again, so it never grows over the element; a
+        // moved builder stays where the user put it. The new bounds are published either way, so clicks on the grown
+        // part are not recorded.
+        private void UpdateBuilderBounds()
+        {
+            var isAnchored = _isBuilderShown && _builder.Visible && _builder.Location == _builderPlacedLocation;
+            if (isAnchored)
+            {
+                SetBuilderLocation();
+            }
+
             PublishOwnBounds();
         }
 
@@ -468,7 +504,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
 
             // Size the chip for the element's monitor and place it at the frame corner, above or below.
             var frame = OverlayPlacement.NewFrameBounds(target.Bounds, settings.Frame.Thickness);
-            var size = _chip.SetModes(point: frame.Location, modes);
+            var size = _chip.SetParts(point: frame.Location, modes, caption: NewTargetText(target));
             var workArea = Screen.FromRectangle(target.Bounds).WorkingArea;
             _chipBounds = OverlayPlacement.NewAnchoredBounds(frame, size, workArea);
 

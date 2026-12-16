@@ -2,6 +2,7 @@ using G4.Recorders.Chromium.Domain;
 using G4.Recorders.Chromium.Domain.Models;
 
 using G4.Recorders.Common.Domain.Models;
+using G4.Recorders.Common.Domain.Overlays;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -21,7 +22,8 @@ namespace G4.Recorders.Chromium.Controllers
     [SwaggerTag(description: Catalog.Tag)]
     public class RecorderController(
         IChromiumRecorderRepository repository,
-        IChromiumRecorderLauncher launcher) : ControllerBase
+        IChromiumRecorderLauncher launcher,
+        RecorderOverlaySettingsProvider overlaySettingsProvider) : ControllerBase
     {
         #region *** Constants    ***
         // Selects elements with a CSS selector; the exact casing is the G4 strategy name sent to the extension.
@@ -51,6 +53,20 @@ namespace G4.Recorders.Chromium.Controllers
         #endregion
 
         #region *** Methods      ***
+        [HttpGet("assertions")]
+        #region *** OpenApi Documentation ***
+        [SwaggerOperation(Summary = Catalog.GetAssertions.Summary, Description = Catalog.GetAssertions.Description)]
+        [SwaggerResponse(StatusCodes.Status200OK,
+            description: Catalog.GetAssertions.Responses.Ok,
+            type: typeof(RecorderAssertionSettingsModel),
+            contentTypes: MediaTypeNames.Application.Json)]
+        #endregion
+        public IActionResult GetAssertions()
+        {
+            // Return the vocabulary in effect, so a client can map the assertion events it records.
+            return Ok(overlaySettingsProvider.Current.Assertions);
+        }
+
         [HttpGet("element")]
         #region *** OpenApi Documentation ***
         [SwaggerOperation(Summary = Catalog.GetElementChain.Summary, Description = Catalog.GetElementChain.Description)]
@@ -108,6 +124,20 @@ namespace G4.Recorders.Chromium.Controllers
             }
         }
 
+        [HttpGet("options")]
+        #region *** OpenApi Documentation ***
+        [SwaggerOperation(Summary = Catalog.GetOptions.Summary, Description = Catalog.GetOptions.Description)]
+        [SwaggerResponse(StatusCodes.Status200OK,
+            description: Catalog.GetOptions.Responses.Ok,
+            type: typeof(RecorderOptionsModel),
+            contentTypes: MediaTypeNames.Application.Json)]
+        #endregion
+        public IActionResult GetOptions()
+        {
+            // Return the options in the shape a client sends, so it can read, change and send them back.
+            return Ok(overlaySettingsProvider.GetOptions());
+        }
+
         [HttpGet("observe")]
         #region *** OpenApi Documentation ***
         [SwaggerOperation(Summary = Catalog.GetScreenshot.Summary, Description = Catalog.GetScreenshot.Description)]
@@ -134,6 +164,20 @@ namespace G4.Recorders.Chromium.Controllers
                     detail: exception.Message,
                     statusCode: StatusCodes.Status501NotImplemented);
             }
+        }
+
+        [HttpGet("waits")]
+        #region *** OpenApi Documentation ***
+        [SwaggerOperation(Summary = Catalog.GetWaits.Summary, Description = Catalog.GetWaits.Description)]
+        [SwaggerResponse(StatusCodes.Status200OK,
+            description: Catalog.GetWaits.Responses.Ok,
+            type: typeof(RecorderWaitSettingsModel),
+            contentTypes: MediaTypeNames.Application.Json)]
+        #endregion
+        public IActionResult GetWaits()
+        {
+            // Return the wait settings in effect, so a client can map the wait events it records.
+            return Ok(overlaySettingsProvider.Current.Waits);
         }
 
         [HttpPost("point")]
@@ -205,6 +249,35 @@ namespace G4.Recorders.Chromium.Controllers
                 return Problem(
                     detail: exception.Message,
                     statusCode: StatusCodes.Status501NotImplemented);
+            }
+        }
+
+        [HttpPut("options")]
+        #region *** OpenApi Documentation ***
+        [SwaggerOperation(Summary = Catalog.SetOptions.Summary, Description = Catalog.SetOptions.Description)]
+        [SwaggerResponse(StatusCodes.Status200OK,
+            description: Catalog.SetOptions.Responses.Ok,
+            type: typeof(RecorderOptionsModel),
+            contentTypes: MediaTypeNames.Application.Json)]
+        [SwaggerResponse(StatusCodes.Status400BadRequest,
+            description: Catalog.SetOptions.Responses.BadRequest,
+            type: typeof(ProblemDetails),
+            contentTypes: MediaTypeNames.Application.Json)]
+        #endregion
+        public IActionResult SetOptions(
+            [FromBody]
+            [SwaggerRequestBody(description: Catalog.SetOptions.Parameters.Options)]
+            RecorderOptionsModel options)
+        {
+            try
+            {
+                // Replace the override and answer with the options in effect; the relay tells the extension.
+                return Ok(overlaySettingsProvider.SetOptions(options));
+            }
+            catch (ArgumentException exception)
+            {
+                // Reject an unknown target or a wait timeout of zero or less without changing anything.
+                return Problem(detail: exception.Message, statusCode: StatusCodes.Status400BadRequest);
             }
         }
 
@@ -391,6 +464,21 @@ namespace G4.Recorders.Chromium.Controllers
                 public const string NotImplemented = "This capability is not implemented on the Chromium recorder surface yet.";
             }
 
+            // Wording of GET assertions.
+            public static class GetAssertions
+            {
+                public const string Summary = "Get the assertion vocabulary";
+                public const string Description = "Returns the assertion settings in effect: whether the chip part is " +
+                    "offered, the event name, the wait before the chip appears, and the configured conditions and " +
+                    "operators. The vocabulary comes from the recorder's assertions.json and is never changed by a client.";
+
+                // Response wording, one constant per status.
+                public static class Responses
+                {
+                    public const string Ok = "The assertion settings in effect.";
+                }
+            }
+
             // Wording of GET element.
             public static class GetElementChain
             {
@@ -416,6 +504,21 @@ namespace G4.Recorders.Chromium.Controllers
                 }
             }
 
+            // Wording of GET options.
+            public static class GetOptions
+            {
+                public const string Summary = "Get the overlay options";
+                public const string Description = "Returns the overlay options in effect: the target, the frame " +
+                    "switch, the assertion switch, the wait before the chip appears, the wait switch and the suggested " +
+                    "wait timeout, in the shape PUT options accepts.";
+
+                // Response wording, one constant per status.
+                public static class Responses
+                {
+                    public const string Ok = "The overlay options in effect.";
+                }
+            }
+
             // Wording of GET observe.
             public static class GetScreenshot
             {
@@ -433,6 +536,21 @@ namespace G4.Recorders.Chromium.Controllers
                 public static class Responses
                 {
                     public const string NotImplemented = Common.NotImplemented;
+                }
+            }
+
+            // Wording of GET waits.
+            public static class GetWaits
+            {
+                public const string Summary = "Get the wait settings";
+                public const string Description = "Returns the wait settings in effect: whether the wait chip part is " +
+                    "offered, the event name a wait is broadcast with, and the timeout in milliseconds the builder " +
+                    "suggests. Waits use the conditions and operators of the assertion vocabulary.";
+
+                // Response wording, one constant per status.
+                public static class Responses
+                {
+                    public const string Ok = "The wait settings in effect.";
                 }
             }
 
@@ -476,6 +594,32 @@ namespace G4.Recorders.Chromium.Controllers
                 public static class Responses
                 {
                     public const string NotImplemented = Common.NotImplemented;
+                }
+            }
+
+            // Wording of PUT options.
+            public static class SetOptions
+            {
+                public const string Summary = "Override the overlay options";
+                public const string Description = "Overrides the overlay options for every connected client. Every " +
+                    "field is optional and a missing field keeps the recorder file value; each request replaces the " +
+                    "previous override, and the override is dropped when the last client disconnects. The recorder " +
+                    "extension redraws its overlay with the new options.";
+
+                // Parameter wording, one constant per parameter.
+                public static class Parameters
+                {
+                    public const string Options = "The overlay options: target (Hover, Focused or Both), " +
+                        "frame.enabled, assertions.enabled, assertions.waitMilliseconds, waits.enabled and " +
+                        "waits.timeoutMilliseconds (greater than zero, no upper limit).";
+                }
+
+                // Response wording, one constant per status.
+                public static class Responses
+                {
+                    public const string BadRequest = "The target is not Hover, Focused or Both, or the wait timeout " +
+                        "is zero or less.";
+                    public const string Ok = "The overlay options in effect after the change.";
                 }
             }
 

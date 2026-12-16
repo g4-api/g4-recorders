@@ -85,7 +85,9 @@ event without a name gets `Assert` for an assertion and `WaitFlow` for a wait. T
 `{{$ --Condition:<condition> --Operator:<operator> --Expected:<expected>}}`, leaving out the parts the event does not
 carry, and a wait adds `--Timeout:<timeoutMilliseconds>` last when its timeout is a positive number. The rule gets the
 chain locator, `coordinate` mode included, and `onAttribute` when the event carries `attribute`. A step between typed
-characters ends the text run, so it keeps its place. See [Recorded assertions and waits](assertions.md).
+characters ends the text run, so it keeps its place. A Chromium step is told apart the same way, by its type, and
+also gets the shadow path, the DOM context and the locator candidates of a Chromium element rule
+(`NewChromiumStepRule`). See [Recorded assertions and waits](assertions.md).
 
 ## Chromium events to plugins
 

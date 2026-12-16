@@ -212,7 +212,7 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
             var isLit = Enabled && (Focused || DroppedDown || _isHovered);
             var outlineSize = new Size(width: bounds.Width - 1, height: bounds.Height - 1);
             var outline = new Rectangle(location: Point.Empty, size: outlineSize);
-            using var pen = new Pen(isLit ? _palette.Accent : _palette.Border);
+            using var pen = new Pen(isLit ? _palette.Accent : _palette.BorderSoft);
             graphics.DrawRectangle(pen, outline);
         }
 

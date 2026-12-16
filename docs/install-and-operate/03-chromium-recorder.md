@@ -11,6 +11,7 @@ In this module, you will:
 - Start the Chromium recorder
 - Tell it where Chrome is
 - Launch a recorder browser and stop it again
+- Set up the frame and the assert and wait chip
 - Know which hosts the extension may talk to
 
 ---
@@ -95,7 +96,31 @@ The recorder first asks the extension to close the browser. If the process is st
 
 ---
 
-## Step 5: Know the host rules
+## Step 5: Set up the frame and the assert and wait chip
+
+While a client records, the extension frames the element it targets inside the page. When the pointer rests on an
+element, a chip that names the element appears above it, with an `Assert` part and a `Wait` part. Each part opens a
+builder: `Assert` records an assertion step, and `Wait` records a wait step with a timeout. All of this is set in `assertions.json`,
+next to the recorder's `appsettings.json`.
+
+1. Open `assertions.json` in a text editor.
+2. Set `G4:Frame:Enabled`, `G4:Assertions:Enabled` and `G4:Waits:Enabled` to turn the frame and each chip part on or
+   off.
+3. Set `G4:Assertions:WaitMilliseconds` to change how long the pointer rests before the chip appears.
+4. Set `G4:Waits:TimeoutMilliseconds` to change the timeout the wait builder suggests. It has no upper limit.
+5. Set `G4:Frame:Color` to change the frame color.
+6. Save the file. The recorder reloads it and sends the new settings to the extension without a restart.
+
+To try the overlay, open `http://localhost:9956/recorder-assert-lab.html` in the recorder browser while a client
+records. The conditions the builder offers and every other setting are described in
+[Recorded assertions and waits](../events/assertions.md#chromium-recorder).
+
+> **💡 Tip:** The frame and the chip show only while a client is connected to the recorder. A missing or broken
+> `assertions.json` turns both chip parts off and keeps the frame.
+
+---
+
+## Step 6: Know the host rules
 
 The extension may talk only to `localhost` and `127.0.0.1`, over `http` and `ws`. These are its `host_permissions`. A recorder on another machine is not reachable from the extension.
 
@@ -109,6 +134,7 @@ On the recorder side, the CORS policy already allows origins that start with `ch
 - [ ] You launched a browser and got a process id back
 - [ ] The browser opened on the G4 Chromium Recorder page
 - [ ] You stopped the browser with the process id
+- [ ] You know where `assertions.json` lives and what its switches do
 
 ---
 

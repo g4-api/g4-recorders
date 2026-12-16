@@ -212,7 +212,7 @@ namespace G4.Recorders.Uia.Domain.Overlays.Controls
             e.Graphics.Clear(Palette.Surface);
             var isLit = Enabled && (TextBox.Focused || _isHovered);
             var outline = new Rectangle(x: 0, y: 0, width: Width - 1, height: Height - 1);
-            using var pen = new Pen(isLit ? Palette.Accent : Palette.Border);
+            using var pen = new Pen(isLit ? Palette.Accent : Palette.BorderSoft);
             e.Graphics.DrawRectangle(pen, outline);
         }
 

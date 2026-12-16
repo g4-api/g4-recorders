@@ -15,13 +15,15 @@ namespace G4.Recorders.Uia.Domain.Overlays
     /// <remarks>
     /// The builder paints itself with the overlay palette from <see cref="OverlayTheme"/>: the G4 theme, or the system
     /// colors when Windows High Contrast is on, read again each time it opens. It is a borderless window with square
-    /// corners, a soft shadow and its own title bar, whose close button the Windows title bar could not place evenly;
-    /// dragging the title bar moves it, and with High Contrast on it draws a one-pixel border in the border color.
-    /// The overlay opens the builder from a chip part, in that part's mode, gives it keyboard focus, and restores the
-    /// previous foreground window when it closes. Both modes use the same assertion vocabulary; the wait mode adds a
-    /// timeout row prefilled from the wait settings. <c>Add</c> sends the step and closes, <c>Add another</c> sends and
-    /// stays open in the same mode, and <c>Cancel</c>, Esc or the close box only close. The builder never reads the
-    /// element itself: it raises
+    /// corners, a soft shadow and its own title bar, which holds the switch between the assertion and the wait mode
+    /// and the close button; dragging the title bar moves it, and with High Contrast on it draws a one-pixel border
+    /// in the border color. The overlay opens the builder from a chip part, in that part's mode, gives it keyboard
+    /// focus, and restores the previous foreground window when it closes. Both modes use the same assertion
+    /// vocabulary, so switching keeps the condition and the expected value; the wait mode adds a timeout row
+    /// prefilled from the wait settings. The condition and its operator share one row, and a live check line under
+    /// the inputs says whether the step would pass against the element right now. <c>Add</c> or Enter sends the step
+    /// and closes, <c>Add another</c> sends and stays open in the same mode, and Esc or the close box only close. The
+    /// builder never reads the element itself: it raises
     /// <see cref="ValueRequested"/> and the overlay answers through <see cref="SetActual"/> from a background read, so a
     /// slow provider never freezes the window. Closing hides the window instead of destroying it, so one instance
     /// serves the whole recorder lifetime on the overlay UI thread.
@@ -33,8 +35,17 @@ namespace G4.Recorders.Uia.Domain.Overlays
         // same distance from the left edge.
         private const int ContentPadding = 12;
 
-        // Holds the input width in pixels at 100% scaling; WinForms scales it with the monitor DPI.
-        private const int InputWidth = 260;
+        // Holds the gap between the condition and the operator on their shared row, in pixels at 100% scaling.
+        private const int FieldGap = 8;
+
+        // Holds the width of the condition and of the operator on their shared row, in pixels at 100% scaling.
+        private const int HalfWidth = 146;
+
+        // Holds the width of an input that takes a row alone: both halves and the gap between them.
+        private const int InputWidth = (HalfWidth * 2) + FieldGap;
+
+        // Holds the check line message while the live value is being read.
+        private const string ReadingText = "Reading the current value...";
 
         // Holds the current value message for a password field, whose value is never read; short enough for one line
         // of the current value box.
@@ -43,19 +54,19 @@ namespace G4.Recorders.Uia.Domain.Overlays
         // Holds the margin of each button: a gap on the left only, so the last button ends at the right content edge.
         private static readonly Padding ButtonMargin = new(left: 6, top: 3, right: 0, bottom: 3);
 
-        // Holds the margin of each input: no gap on the right, so every input ends at the right content edge.
-        private static readonly Padding InputMargin = new(left: 3, top: 3, right: 0, bottom: 3);
+        // Holds the margin of a field caption: a small gap above it, and none below, so it sits on its input.
+        private static readonly Padding CaptionMargin = new(left: 0, top: 4, right: 0, bottom: 0);
+
+        // Holds the margin of each input: no gap on the sides, so every input runs from one content edge to the other.
+        private static readonly Padding InputMargin = new(left: 0, top: 2, right: 0, bottom: 2);
+
+        // Holds the margin of the operator caption and list, which start after the gap that follows the condition.
+        private static readonly Padding SecondColumnMargin = new(left: FieldGap, top: 2, right: 0, bottom: 2);
         #endregion
 
         #region *** Fields       ***
         // Holds the latest live value, sent as the actual value of the assertion.
         private string _actual;
-
-        // Shows the live value read for the selected condition in a few scrolling monospace lines, or why there is none.
-        private readonly OverlayTextArea _actualBox;
-
-        // Labels the current value box, level with its first text line.
-        private readonly Label _actualLabel;
 
         // Sends the assertion and closes the builder; the Enter key presses it.
         private readonly OverlayButton _addButton;
@@ -69,8 +80,8 @@ namespace G4.Recorders.Uia.Domain.Overlays
         // Labels the attribute box; hidden together with it.
         private readonly Label _attributeLabel;
 
-        // Closes the builder without sending anything; the Esc key presses it.
-        private readonly OverlayButton _cancelButton;
+        // Shows whether the step would pass against the live value, and the value itself, on one line.
+        private readonly OverlayCheckLine _checkLine;
 
         // Lists the configured conditions by label, in configuration order.
         private readonly OverlayComboBox _conditionBox;
@@ -84,11 +95,8 @@ namespace G4.Recorders.Uia.Domain.Overlays
         // Labels the expected box; hidden together with it.
         private readonly Label _expectedLabel;
 
-        // Separates the buttons from the inputs with a line in the border color.
-        private readonly Label _footerDivider;
-
-        // Separates the element name from the inputs with a line in the border color.
-        private readonly Label _headerDivider;
+        // Names the keys that add and close, in muted text beside the buttons.
+        private readonly Label _hintLabel;
 
         // Indicates whether the user typed in the expected box, which stops further prefills.
         private bool _isExpectedEdited;
@@ -99,8 +107,14 @@ namespace G4.Recorders.Uia.Domain.Overlays
         // Indicates whether the expected box is being filled by the builder rather than by the user.
         private bool _isPrefilling;
 
-        // Holds the mode of this builder session, one of the OverlayBuilderModes values; Add another keeps it.
+        // Lays the rows out; kept so the condition list can take its row alone when the condition has no operator.
+        private readonly TableLayoutPanel _layout;
+
+        // Holds the mode of this builder session, one of the OverlayBuilderModes values; the switch changes it.
         private string _mode = OverlayBuilderModes.Assertion;
+
+        // Switches the session between the assertion and the wait mode, in the title bar.
+        private readonly OverlayModeSwitch _modeSwitch;
 
         // Lists the operators the selected condition accepts.
         private readonly OverlayComboBox _operatorBox;
@@ -126,8 +140,11 @@ namespace G4.Recorders.Uia.Domain.Overlays
         // Labels the timeout box; shown together with it in the wait mode only.
         private readonly Label _timeoutLabel;
 
-        // Shows the window title and the close button, and moves the window when the user drags it.
+        // Holds the mode switch and the close button, and moves the window when the user drags it.
         private readonly OverlayTitleBar _titleBar;
+
+        // Shows the whole current value when the pointer rests on the check line, which cuts a long value.
+        private readonly ToolTip _toolTip;
 
         /// <summary>
         /// Occurs when the user adds an assertion or a wait with <c>Add</c> or <c>Add another</c>.
@@ -167,39 +184,47 @@ namespace G4.Recorders.Uia.Domain.Overlays
             StartPosition = FormStartPosition.Manual;
             TopMost = true;
 
-            // Create the title bar, whose title follows the window text and whose close button hides the window.
+            // Create the title bar with the mode switch at its left; the close button hides the window.
             _titleBar = new OverlayTitleBar
             {
                 Dock = DockStyle.Top,
                 Padding = new Padding(left: ContentPadding, top: 0, right: 0, bottom: 0)
             };
-
-            // Set the title only after the bar exists, because OnTextChanged copies it to the bar.
+            _modeSwitch = new OverlayModeSwitch();
+            _titleBar.Controls.Add(_modeSwitch);
+            _titleBar.Layout += (_, _) => SetSwitchLocation();
             Text = "Add assertion";
+
+            // Create the element name: muted monospace text after a small accent mark, painted by the label itself.
+            _targetLabel = new Label
+            {
+                AutoEllipsis = true,
+                AutoSize = false,
+                Font = new Font(familyName: "Consolas", emSize: 8.25f),
+                Margin = new Padding(left: 0, top: 0, right: 0, bottom: 2),
+                Padding = new Padding(left: 12, top: 0, right: 0, bottom: 0),
+                TextAlign = ContentAlignment.MiddleLeft,
+                Width = InputWidth
+            };
+            _targetLabel.Paint += (_, e) => WriteTargetMark(graphics: e.Graphics);
 
             // Create the inputs; the condition and operator lists only accept configured values, and each input carries
             // its caption as its accessible name, because the themed inputs sit inside panels the labels cannot name.
-            // Every caption starts at the left content edge and every input ends at the right one.
-            _targetLabel = new Label
-            {
-                AutoSize = true,
-                Font = new Font(prototype: Font, newStyle: FontStyle.Bold),
-                Margin = new Padding(left: 0, top: 0, right: 0, bottom: 2)
-            };
-            _headerDivider = NewDivider();
+            // Every caption sits above its input, and the condition and the operator share one row.
             _conditionLabel = NewFieldLabel(text: "Condition");
             _conditionBox = new OverlayComboBox
             {
                 AccessibleName = "Condition",
                 Margin = InputMargin,
-                Width = InputWidth
+                Width = HalfWidth
             };
             _operatorLabel = NewFieldLabel(text: "Operator");
+            _operatorLabel.Margin = new Padding(left: FieldGap, top: 4, right: 0, bottom: 0);
             _operatorBox = new OverlayComboBox
             {
                 AccessibleName = "Operator",
-                Margin = InputMargin,
-                Width = InputWidth
+                Margin = SecondColumnMargin,
+                Width = HalfWidth
             };
             _attributeLabel = NewFieldLabel(text: "Attribute");
             _attributeBox = new OverlayTextField { Margin = InputMargin, Width = InputWidth };
@@ -207,14 +232,6 @@ namespace G4.Recorders.Uia.Domain.Overlays
             _expectedLabel = NewFieldLabel(text: "Expected");
             _expectedBox = new OverlayTextField { Margin = InputMargin, Width = InputWidth };
             _expectedBox.TextBox.AccessibleName = "Expected";
-
-            // Create the current value row under Expected: a read-only box of a few monospace lines that scrolls instead
-            // of growing with the value, and a caption at the top of the row, which Reset lines up with the first text
-            // line for the DPI of the session.
-            _actualLabel = NewFieldLabel(text: "Current value");
-            _actualLabel.Anchor = AnchorStyles.Left | AnchorStyles.Top;
-            _actualBox = new OverlayTextArea { Margin = InputMargin, Width = InputWidth };
-            _actualBox.TextBox.AccessibleName = "Current value";
             _timeoutLabel = NewFieldLabel(text: "Timeout (ms)");
             _timeoutBox = new OverlayNumberField
             {
@@ -224,30 +241,52 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 Width = InputWidth
             };
             _timeoutBox.TextBox.AccessibleName = "Timeout in milliseconds";
-            _footerDivider = NewDivider();
+
+            // Create the live check line under the inputs, with the whole value as its tooltip.
+            _checkLine = new OverlayCheckLine
+            {
+                Height = OverlayCheckLine.GetLineHeight(fontHeight: Font.Height),
+                Margin = new Padding(left: 0, top: 6, right: 0, bottom: 2),
+                Width = InputWidth
+            };
+            _toolTip = new ToolTip();
+
+            // Create the footer: the keys that add and close on the left, then Add another and the primary Add, which
+            // ends the row at the right content edge.
+            _hintLabel = new Label
+            {
+                Anchor = AnchorStyles.Left,
+                AutoSize = true,
+                Font = new Font(familyName: "Segoe UI", emSize: 8f),
+                Margin = Padding.Empty,
+                Text = "Enter add \u00B7 Esc close"
+            };
             _addButton = new OverlayButton { IsPrimary = true, Margin = ButtonMargin, Text = "Add" };
             _addAnotherButton = new OverlayButton { Margin = ButtonMargin, Text = "Add another" };
-            _cancelButton = new OverlayButton
-            {
-                DialogResult = DialogResult.Cancel,
-                Margin = ButtonMargin,
-                Text = "Cancel"
-            };
-
-            // Lay the buttons out right to left, so the primary Add ends the row at the right content edge, next to Add
-            // another, and Cancel starts it; the tab order follows the same sequence from Add.
             var buttons = new FlowLayoutPanel
             {
+                Anchor = AnchorStyles.Right,
                 AutoSize = true,
-                Dock = DockStyle.Fill,
                 FlowDirection = FlowDirection.RightToLeft,
-                Margin = new Padding(left: 0, top: 4, right: 0, bottom: 0)
+                Margin = Padding.Empty,
+                WrapContents = false
             };
-            buttons.Controls.AddRange([_addButton, _addAnotherButton, _cancelButton]);
+            buttons.Controls.AddRange([_addButton, _addAnotherButton]);
+            var footer = new TableLayoutPanel
+            {
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                AutoSize = true,
+                ColumnCount = 2,
+                Margin = new Padding(left: 0, top: 6, right: 0, bottom: 0)
+            };
+            footer.ColumnStyles.Add(new ColumnStyle(sizeType: SizeType.Percent, width: 100f));
+            footer.ColumnStyles.Add(new ColumnStyle(sizeType: SizeType.AutoSize));
+            footer.Controls.Add(_hintLabel, column: 0, row: 0);
+            footer.Controls.Add(buttons, column: 1, row: 0);
 
-            // Lay the rows out inside the content padding: the element name and a divider, the label and input rows
-            // with the live value under Expected, the wait timeout, then a divider and the buttons.
-            var layout = new TableLayoutPanel
+            // Lay the rows out inside the content padding: the element name, the condition beside its operator, the
+            // attribute, the expected value and the wait timeout each under its caption, the live check, and the footer.
+            _layout = new TableLayoutPanel
             {
                 AutoSize = true,
                 ColumnCount = 2,
@@ -259,46 +298,49 @@ namespace G4.Recorders.Uia.Domain.Overlays
                     bottom: ContentPadding
                 )
             };
-            layout.Controls.Add(_targetLabel, column: 0, row: 0);
-            layout.SetColumnSpan(_targetLabel, value: 2);
-            layout.Controls.Add(_headerDivider, column: 0, row: 1);
-            layout.SetColumnSpan(_headerDivider, value: 2);
-            layout.Controls.Add(_conditionLabel, column: 0, row: 2);
-            layout.Controls.Add(_conditionBox, column: 1, row: 2);
-            layout.Controls.Add(_operatorLabel, column: 0, row: 3);
-            layout.Controls.Add(_operatorBox, column: 1, row: 3);
-            layout.Controls.Add(_attributeLabel, column: 0, row: 4);
-            layout.Controls.Add(_attributeBox, column: 1, row: 4);
-            layout.Controls.Add(_expectedLabel, column: 0, row: 5);
-            layout.Controls.Add(_expectedBox, column: 1, row: 5);
-            layout.Controls.Add(_actualLabel, column: 0, row: 6);
-            layout.Controls.Add(_actualBox, column: 1, row: 6);
-            layout.Controls.Add(_timeoutLabel, column: 0, row: 7);
-            layout.Controls.Add(_timeoutBox, column: 1, row: 7);
-            layout.Controls.Add(_footerDivider, column: 0, row: 8);
-            layout.SetColumnSpan(_footerDivider, value: 2);
-            layout.Controls.Add(buttons, column: 0, row: 9);
-            layout.SetColumnSpan(buttons, value: 2);
+            AddRow(control: _targetLabel, row: 0);
+            _layout.Controls.Add(_conditionLabel, column: 0, row: 1);
+            _layout.Controls.Add(_operatorLabel, column: 1, row: 1);
+            _layout.Controls.Add(_conditionBox, column: 0, row: 2);
+            _layout.Controls.Add(_operatorBox, column: 1, row: 2);
+            AddRow(control: _attributeLabel, row: 3);
+            AddRow(control: _attributeBox, row: 4);
+            AddRow(control: _expectedLabel, row: 5);
+            AddRow(control: _expectedBox, row: 6);
+            AddRow(control: _timeoutLabel, row: 7);
+            AddRow(control: _timeoutBox, row: 8);
+            AddRow(control: _checkLine, row: 9);
+            AddRow(control: footer, row: 10);
 
             // Add the content before the title bar, because WinForms docks the last added control first, which puts the
             // title bar at the top and the content below it.
-            Controls.Add(layout);
+            Controls.Add(_layout);
             Controls.Add(_titleBar);
 
-            // Wire the keyboard defaults and the input events.
+            // Wire the keyboard default and the input events; Esc is handled by the window itself, because the builder
+            // has no Cancel button to press.
             AcceptButton = _addButton;
-            CancelButton = _cancelButton;
             _addButton.Click += (_, _) => AddAssertion(isClosing: true);
             _addAnotherButton.Click += (_, _) => AddAssertion(isClosing: false);
-            _cancelButton.Click += (_, _) => Hide();
             _titleBar.CloseClicked += (_, _) => Hide();
+            _modeSwitch.ModeChanged += (_, _) => SetMode(mode: _modeSwitch.Mode);
             _conditionBox.SelectedIndexChanged += (_, _) => UpdateCondition();
+            _operatorBox.SelectedIndexChanged += (_, _) => UpdateCheck();
             _attributeBox.TextBox.Leave += (_, _) => RequestValue();
             _attributeBox.TextBox.TextChanged += (_, _) => UpdateButtons();
-            _expectedBox.TextBox.TextChanged += (_, _) => _isExpectedEdited |= !_isPrefilling;
+            _expectedBox.TextBox.TextChanged += (_, _) => OnExpectedChanged();
 
             // Paint with the G4 palette until the first session reads the Windows setting.
             SetPalette(palette: OverlayTheme.G4);
+
+            return;
+
+            // Adds a control that takes its row alone, across both columns.
+            void AddRow(Control control, int row)
+            {
+                _layout.Controls.Add(control, column: 0, row);
+                _layout.SetColumnSpan(control, value: 2);
+            }
         }
         #endregion
 
@@ -320,7 +362,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
 
         #region *** Methods      ***
         /// <summary>
-        /// Gets the text of the current value box: the live value itself, or a status message that says why there is
+        /// Gets the value text of the check line: the live value itself, or a status message that says why there is
         /// none.
         /// </summary>
         /// <param name="actual">The live value, or null when the element does not expose it.</param>
@@ -344,6 +386,28 @@ namespace G4.Recorders.Uia.Domain.Overlays
         }
 
         /// <summary>
+        /// Gets the wording of a live check verdict in a builder mode.
+        /// </summary>
+        /// <param name="verdict">The verdict, one of the <see cref="OverlayStepCheck"/> values.</param>
+        /// <param name="mode">The builder mode, one of the <see cref="OverlayBuilderModes"/> values.</param>
+        /// <returns>
+        /// The wording, or an empty text for a step that cannot be judged. A wait that does not hold yet reads as
+        /// pending, because that is the usual state before a wait is over; an assertion that does not hold fails.
+        /// </returns>
+        internal static string NewVerdictText(string verdict, string mode)
+        {
+            var isWait = mode == OverlayBuilderModes.Wait;
+
+            return verdict switch
+            {
+                OverlayStepCheck.Passes => isWait ? "Met now" : "Passes now",
+                OverlayStepCheck.Fails => isWait ? "Not met yet" : "Fails now",
+                OverlayStepCheck.Invalid => "Invalid pattern",
+                _ => string.Empty
+            };
+        }
+
+        /// <summary>
         /// Fills the builder for a new element in a mode and resets every input.
         /// </summary>
         /// <param name="options">The settings in effect, the mode, and the element to describe.</param>
@@ -354,7 +418,6 @@ namespace G4.Recorders.Uia.Domain.Overlays
 
             // Keep the vocabulary, the mode and the password flag for the rest of this builder session.
             _settings = options.Settings.Assertions;
-            _mode = options.Mode;
             _isPassword = options.IsPassword;
             _targetLabel.Text = options.TargetText;
 
@@ -364,21 +427,13 @@ namespace G4.Recorders.Uia.Domain.Overlays
             _attributeBox.FieldHeight = _conditionBox.Height;
             _expectedBox.FieldHeight = _conditionBox.Height;
             _timeoutBox.FieldHeight = _conditionBox.Height;
+            _targetLabel.Height = _conditionBox.Height;
 
-            // Line the current value caption up with the first text line of its box, measured from the scaled margin and
-            // font of that box, so the two stay level at the DPI of this session.
-            var actualMargin = _actualLabel.Margin;
-            actualMargin.Top = _actualBox.Margin.Top + OverlayTextArea.GetTextTop(_actualBox.Font.Height);
-            _actualLabel.Margin = actualMargin;
-
-            // Name the window and the condition row after the mode, and show the timeout row for a wait only, prefilled
-            // with the suggested timeout so the default wait needs no typing.
-            var isWait = options.Mode == OverlayBuilderModes.Wait;
-            Text = isWait ? "Add wait" : "Add assertion";
-            _conditionLabel.Text = isWait ? "Wait until" : "Condition";
-            _timeoutLabel.Visible = isWait;
-            _timeoutBox.Visible = isWait;
+            // Prefill the timeout with the suggested one, so the default wait needs no typing, then word the builder
+            // for the mode of the clicked chip part; the switch can change it later.
             _timeoutBox.Value = options.Settings.Waits.TimeoutMilliseconds;
+            _modeSwitch.Mode = options.Mode;
+            SetMode(mode: options.Mode);
 
             // Reload the conditions in configuration order.
             _conditionBox.BeginUpdate();
@@ -411,17 +466,29 @@ namespace G4.Recorders.Uia.Domain.Overlays
                 return;
             }
 
-            // Keep the value for the event and show it, never for a password field; a missing or empty value shows a
-            // status message in the muted color.
+            // Keep the value for the event, never for a password field.
             _actual = _isPassword ? null : value;
-            var actualText = NewActualText(_actual, _isPassword);
-            _actualBox.SetText(text: actualText, isMuted: string.IsNullOrEmpty(_actual));
 
             // Prefill Expected until the user types in it, so the default assertion matches the live state.
             if (!_isExpectedEdited && _actual != null)
             {
                 SetExpected(text: _actual);
             }
+
+            // Judge the step against the new value and show it on the check line.
+            UpdateCheck();
+        }
+
+        /// <inheritdoc />
+        protected override void Dispose(bool disposing)
+        {
+            // Release the tooltip together with the window; the controls are released by the base class.
+            if (disposing)
+            {
+                _toolTip.Dispose();
+            }
+
+            base.Dispose(disposing);
         }
 
         /// <inheritdoc />
@@ -462,11 +529,17 @@ namespace G4.Recorders.Uia.Domain.Overlays
         }
 
         /// <inheritdoc />
-        protected override void OnTextChanged(EventArgs e)
+        protected override bool ProcessDialogKey(Keys keyData)
         {
-            // Show the window text in the title bar, which replaces the Windows one.
-            base.OnTextChanged(e);
-            _titleBar.Text = Text;
+            // Close on Esc from any input, because the builder has no Cancel button for the key to press.
+            if (keyData == Keys.Escape)
+            {
+                Hide();
+
+                return true;
+            }
+
+            return base.ProcessDialogKey(keyData);
         }
 
         /// <inheritdoc />
@@ -542,6 +615,13 @@ namespace G4.Recorders.Uia.Domain.Overlays
             return isSelected ? _settings.Conditions[index] : null;
         }
 
+        // Counts a change of the expected box as a user edit unless the builder made it, then judges the step again.
+        private void OnExpectedChanged()
+        {
+            _isExpectedEdited |= !_isPrefilling;
+            UpdateCheck();
+        }
+
         // Asks the overlay for the live value of the selected condition, numbering the request.
         private void RequestValue()
         {
@@ -550,8 +630,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
             var condition = GetCondition();
             _requestNumber++;
             _actual = null;
-            const string ReadingText = "Reading the current value...";
-            _actualBox.SetText(text: _isPassword ? PasswordText : ReadingText, isMuted: true);
+            SetCheckMessage(text: _isPassword ? PasswordText : ReadingText);
             if (!_isExpectedEdited)
             {
                 SetExpected(text: string.Empty);
@@ -563,7 +642,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
             var isReadable = condition != null && !_isPassword && hasSource;
             if (!isReadable)
             {
-                _actualBox.SetText(text: NewActualText(actual: null, _isPassword), isMuted: true);
+                UpdateCheck();
 
                 return;
             }
@@ -571,6 +650,13 @@ namespace G4.Recorders.Uia.Domain.Overlays
             // Hand the read to the overlay, which answers through SetActual.
             var source = condition.RequiresAttribute ? null : condition.Source;
             ValueRequested?.Invoke(this, new AssertionValueRequestEventArgs(_requestNumber, source, attribute));
+        }
+
+        // Shows a status message on the check line, without a verdict, and drops the value tooltip.
+        private void SetCheckMessage(string text)
+        {
+            _checkLine.SetCheck(new OverlayCheckLine.CheckLineOptions { ValueText = text });
+            _toolTip.SetToolTip(control: _checkLine, caption: string.Empty);
         }
 
         // Fills the expected box without counting the change as a user edit.
@@ -582,7 +668,22 @@ namespace G4.Recorders.Uia.Domain.Overlays
             _isPrefilling = false;
         }
 
-        // Paints the window, its title bar, captions, dividers and inputs with a palette.
+        // Switches the session between the assertion and the wait mode. Both modes share the vocabulary, so the
+        // condition, the operator and the expected value stay; only the wording and the timeout row change.
+        private void SetMode(string mode)
+        {
+            _mode = mode == OverlayBuilderModes.Wait ? OverlayBuilderModes.Wait : OverlayBuilderModes.Assertion;
+            var isWait = _mode == OverlayBuilderModes.Wait;
+            Text = isWait ? "Add wait" : "Add assertion";
+            _conditionLabel.Text = isWait ? "Wait until" : "Condition";
+            _timeoutLabel.Visible = isWait;
+            _timeoutBox.Visible = isWait;
+
+            // Reword the live check, which names a wait that does not hold yet differently.
+            UpdateCheck();
+        }
+
+        // Paints the window, its title bar, captions and inputs with a palette.
         private void SetPalette(OverlayPalette palette)
         {
             // Keep the palette for the High Contrast border, and keep its pixel free of child controls with High
@@ -591,24 +692,40 @@ namespace G4.Recorders.Uia.Domain.Overlays
             Padding = palette.IsHighContrast ? new Padding(all: 1) : Padding.Empty;
             Invalidate();
 
-            // Color the window and every caption with the one text color, which the labels take from the window, and
-            // the dividers with the border color.
+            // Color the window with the one text color, which the input captions take from the window, and the
+            // element name and the key hints with the muted color.
             BackColor = palette.Background;
             ForeColor = palette.Text;
-            _headerDivider.BackColor = palette.Border;
-            _footerDivider.BackColor = palette.Border;
+            foreach (var caption in (Label[])[_conditionLabel, _operatorLabel, _attributeLabel, _expectedLabel, _timeoutLabel])
+            {
+                caption.ForeColor = palette.MutedText;
+            }
 
-            // Hand the palette to the title bar and every themed input and button.
+            _targetLabel.ForeColor = palette.MutedText;
+            _hintLabel.ForeColor = palette.MutedText;
+
+            // Hand the palette to the title bar, its switch, and every themed input and button.
             _titleBar.SetPalette(palette);
+            _modeSwitch.SetPalette(palette);
+            _checkLine.SetPalette(palette);
             _conditionBox.SetPalette(palette);
             _operatorBox.SetPalette(palette);
             _attributeBox.SetPalette(palette);
             _expectedBox.SetPalette(palette);
-            _actualBox.SetPalette(palette);
             _timeoutBox.SetPalette(palette);
             _addButton.SetPalette(palette);
             _addAnotherButton.SetPalette(palette);
-            _cancelButton.SetPalette(palette);
+        }
+
+        // Places the mode switch at the left content edge of the title bar, vertically centered.
+        private void SetSwitchLocation()
+        {
+            var size = _modeSwitch.GetPreferredSize(proposedSize: Size.Empty);
+            _modeSwitch.Bounds = new Rectangle(
+                x: _titleBar.Padding.Left,
+                y: Math.Max(0, (_titleBar.Height - size.Height) / 2),
+                width: size.Width,
+                height: size.Height);
         }
 
         // Enables Add and Add another only when the assertion is complete: a condition is selected and, when the
@@ -624,6 +741,37 @@ namespace G4.Recorders.Uia.Domain.Overlays
             // Apply the decision to both sending buttons, which also disables Enter through the accept button.
             _addButton.Enabled = isComplete;
             _addAnotherButton.Enabled = isComplete;
+        }
+
+        // Judges the step against the live value and shows the verdict with the value on the check line. The verdict
+        // is worded and colored only. A step that cannot be judged, such as a count or a password field, shows the
+        // value text alone.
+        private void UpdateCheck()
+        {
+            // Show a password field or a missing value as a status message, which has no verdict.
+            var condition = GetCondition();
+            var valueText = NewActualText(_actual, _isPassword);
+            var selectedOperator = _operatorBox.SelectedItem as RecorderAssertionOperatorModel;
+            var verdict = OverlayStepCheck.GetVerdict(new OverlayStepCheck.CheckOptions
+            {
+                Actual = _actual,
+                Condition = condition,
+                Expected = _expectedBox.TextBox.Text,
+                Operator = _operatorBox.Items.Count > 0 ? selectedOperator?.Value : null
+            });
+
+            // Word the verdict for the mode; a value that was read follows it after "current:".
+            var verdictText = NewVerdictText(verdict, mode: _mode);
+            var isValueRead = !string.IsNullOrEmpty(_actual);
+            var isPending = _mode == OverlayBuilderModes.Wait && verdict == OverlayStepCheck.Fails;
+            _checkLine.SetCheck(new OverlayCheckLine.CheckLineOptions
+            {
+                IsPassed = verdict == OverlayStepCheck.Passes,
+                IsPending = isPending,
+                ValueText = isValueRead ? $"current: {_actual}" : valueText,
+                VerdictText = verdictText
+            });
+            _toolTip.SetToolTip(control: _checkLine, caption: isValueRead ? _actual : string.Empty);
         }
 
         // Shows the inputs the selected condition takes and loads its operators, then reads its live value.
@@ -651,37 +799,37 @@ namespace G4.Recorders.Uia.Domain.Overlays
             _operatorBox.DisplayMember = nameof(RecorderAssertionOperatorModel.Label);
             _operatorBox.EndUpdate();
 
-            // Select the first operator, and hide the operator row for a condition that takes none.
-            _operatorBox.SelectedIndex = operators.Length > 0 ? 0 : -1;
-            _operatorLabel.Visible = operators.Length > 0;
-            _operatorBox.Visible = operators.Length > 0;
+            // Select the first operator, and hide the operator for a condition that takes none; the condition list
+            // then takes the row alone, at the width of the inputs below it.
+            var isOperatorShown = operators.Length > 0;
+            _operatorBox.SelectedIndex = isOperatorShown ? 0 : -1;
+            _operatorLabel.Visible = isOperatorShown;
+            _operatorBox.Visible = isOperatorShown;
+            _layout.SetColumnSpan(_conditionBox, value: isOperatorShown ? 1 : 2);
+            _conditionBox.Width = isOperatorShown ? _operatorBox.Width : _expectedBox.Width;
 
             // Refresh the buttons, then read the live value of the new condition for the prefill.
             UpdateButtons();
             RequestValue();
         }
 
-        // Creates a one-pixel line across both columns, colored by the palette, that separates groups of rows.
-        private static Label NewDivider()
+        // Draws the small accent square that marks the element name, at the left edge of its label.
+        private void WriteTargetMark(Graphics graphics)
         {
-            return new Label
-            {
-                Anchor = AnchorStyles.Left | AnchorStyles.Right,
-                AutoSize = false,
-                Height = 1,
-                Margin = new Padding(left: 0, top: 4, right: 0, bottom: 6)
-            };
+            var side = Math.Max(4, _targetLabel.Font.Height / 2);
+            var top = (_targetLabel.Height - side) / 2;
+            using var brush = new SolidBrush(_palette.Accent);
+            graphics.FillRectangle(brush, new Rectangle(x: 0, y: top, width: side, height: side));
         }
 
-        // Creates a field caption aligned with its input, starting at the left content edge like the title and the
-        // element name.
+        // Creates a field caption that sits above its input, starting at the left edge of that input.
         private static Label NewFieldLabel(string text)
         {
             return new Label
             {
                 Anchor = AnchorStyles.Left,
                 AutoSize = true,
-                Margin = new Padding(left: 0, top: 3, right: 3, bottom: 3),
+                Margin = CaptionMargin,
                 Text = text
             };
         }

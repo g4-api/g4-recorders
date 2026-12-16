@@ -36,6 +36,19 @@ namespace G4.Recorders.Uia.Domain.Overlays
         internal Color Border { get; init; }
 
         /// <summary>
+        /// Gets the softer border color the inputs, buttons, chip parts and switch parts use at rest.
+        /// </summary>
+        /// <remarks>
+        /// The accent replaces it on hover and focus. High Contrast uses the regular border color instead.
+        /// </remarks>
+        internal Color BorderSoft { get; init; }
+
+        /// <summary>
+        /// Gets the text color of a live check that fails.
+        /// </summary>
+        internal Color Fails { get; init; }
+
+        /// <summary>
         /// Gets the background of the builder title bar.
         /// </summary>
         internal Color Header { get; init; }
@@ -62,6 +75,11 @@ namespace G4.Recorders.Uia.Domain.Overlays
         /// Gets the color of disabled captions and arrows.
         /// </summary>
         internal Color MutedText { get; init; }
+
+        /// <summary>
+        /// Gets the text color of a live check that passes.
+        /// </summary>
+        internal Color Passes { get; init; }
 
         /// <summary>
         /// Gets the background of selected text in a text box.

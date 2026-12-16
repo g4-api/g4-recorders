@@ -2,6 +2,30 @@
 
 All notable user-visible changes to the G4 recorders are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- The Chromium recorder draws the target frame and offers the `Assert` and `Wait` chip and builder of the UIA
+  recorder, inside the page. An added step is broadcast as an `Assertion` or `Wait` event with the chain of a
+  Chromium element event. See [Recorded assertions and waits](events/assertions.md#chromium-recorder).
+- The Chromium recorder reads its own `assertions.json`, with twelve conditions that passed a replay on ChromeDriver:
+  the six of the UIA recorder and the visible, enabled and selected states with their opposites.
+- The Chromium recorder serves the `SetRecorderOptions` hub method and the `options`, `assertions` and `waits` routes
+  under `/api/v4/g4/recorders/chromium/recorder`.
+- The Chromium recorder serves a lab page for the overlay at `/recorder-assert-lab.html`.
+
+### Changed
+
+- The chip and the builder of the UIA and Chromium recorders have a new look. The chip names the element and its
+  parts read `Assert` and `Wait` with an icon each, without the plus sign. The builder switches between the two modes
+  in its title bar, puts the condition and the operator on one row, and has no `Cancel` button: Esc and the close box
+  close it. See [Recorded assertions and waits](events/assertions.md#look).
+- A live check line replaces the current value box of the builder. It reads `Passes now` or `Fails now` for an
+  assertion and `Met now` or `Not met yet` for a wait, with the current value beside it. See [Live check](events/assertions.md#live-check).
+- The overlay settings reader and provider moved from the UIA recorder to the shared recorder project. The UIA
+  recorder behaves as before.
+
 ## 2026.12.03.22
 
 ### Changed

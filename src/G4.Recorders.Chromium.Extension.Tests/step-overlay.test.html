@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <title>G4 Chromium Recorder — Step Overlay Test</title>
+</head>
+
+<body>
+  <!-- The elements the overlay is tried on: a text, fields, states and a link. -->
+  <main id="fixture" data-test-id="step-overlay-test-fixture">
+    <p id="status-text" data-test-id="step-overlay-test-status-text">Order received</p>
+    <input type="text"
+           id="customer-name"
+           data-test-id="step-overlay-test-customer-name-input"
+           name="customer"
+           value="Dana">
+    <input type="password"
+           id="customer-secret"
+           data-test-id="step-overlay-test-customer-secret-input"
+           name="secret"
+           value="not-for-reading">
+    <input type="checkbox"
+           id="newsletter"
+           data-test-id="step-overlay-test-newsletter-checkbox"
+           checked
+           name="newsletter">
+    <button type="button"
+            id="submit-order"
+            data-test-id="step-overlay-test-submit-order-button"
+            disabled>Submit order</button>
+    <a id="help-link" data-test-id="step-overlay-test-help-link" href="https://example.com/help">Help</a>
+  </main>
+
+  <!-- The machine-readable result, read from the dumped DOM by run-step-overlay.mjs. -->
+  <script type="application/json" id="overlay-results" data-test-id="step-overlay-test-results"></script>
+
+  <!-- The extension modules under test, in their manifest order. -->
+  <script src="../G4.Recorders.Chromium.Extension/lib/dom-locator.js"></script>
+  <script src="../G4.Recorders.Chromium.Extension/lib/dom-accessibility.js"></script>
+  <script src="../G4.Recorders.Chromium.Extension/lib/element-values.js"></script>
+  <script src="../G4.Recorders.Chromium.Extension/lib/step-check.js"></script>
+  <script src="../G4.Recorders.Chromium.Extension/lib/step-overlay-icons.js"></script>
+  <script src="../G4.Recorders.Chromium.Extension/lib/step-overlay-styles.js"></script>
+  <script src="../G4.Recorders.Chromium.Extension/lib/step-overlay-view.js"></script>
+  <script src="../G4.Recorders.Chromium.Extension/lib/step-overlay.js"></script>
+  <script src="step-overlay.test.js"></script>
+</body>
+
+</html>
