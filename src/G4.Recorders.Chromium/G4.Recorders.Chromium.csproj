@@ -27,6 +27,9 @@
 		     UseStaticFiles serves them when the app runs as the raw exe (Production), not
 		     only via the dev-time static web assets manifest. -->
 		<Content Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
+
+		<!-- The overlay settings and the assertion vocabulary; the recorder reads the file next to appsettings.json. -->
+		<Content Update="assertions.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
 	</ItemGroup>
 
 	<ItemGroup>

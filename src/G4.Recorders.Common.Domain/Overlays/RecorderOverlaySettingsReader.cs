@@ -8,7 +8,7 @@ using System.Linq;
 
 using G4.Recorders.Common.Domain.Models;
 
-namespace G4.Recorders.Uia.Domain.Overlays
+namespace G4.Recorders.Common.Domain.Overlays
 {
     /// <summary>
     /// Reads the recorder overlay settings from the <c>G4</c> configuration section and repairs every value the
@@ -24,7 +24,7 @@ namespace G4.Recorders.Uia.Domain.Overlays
     internal sealed class RecorderOverlaySettingsReader
     {
         #region *** Constants    ***
-        // Names the configuration section that holds the overlay settings next to the existing G4:Uia settings.
+        // Names the configuration section that holds the overlay settings next to the recorder's own G4 settings.
         private const string SectionName = "G4";
 
         // Bounds the frame thickness so a typo can neither hide the frame nor cover the element.

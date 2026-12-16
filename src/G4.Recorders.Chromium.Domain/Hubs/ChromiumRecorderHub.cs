@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading.Tasks;
 
 using G4.Recorders.Common.Domain.Models;
+using G4.Recorders.Common.Domain.Overlays;
 using G4.Recorders.Chromium.Domain.Middlewares;
 using G4.Recorders.Chromium.Domain.Models;
 
@@ -18,11 +19,16 @@ namespace G4.Recorders.Chromium.Domain.Hubs
     /// <remarks>
     /// Two kinds of client connect. The recorder extension registers itself, pushes recording events and locator
     /// amendments, and answers correlated peek and locator test requests. Consumers start and stop browsers, peek,
-    /// and receive the relayed messages.
+    /// and receive the relayed messages. A consumer may override the overlay options; the hub hands the overlay
+    /// settings in effect to the extension, which draws the target frame, the chip and the builder inside the page.
     /// </remarks>
     /// <param name="domain">Domain aggregate exposing the launcher and repository.</param>
     /// <param name="eventCapture">Service that broadcasts recorder events to consumers.</param>
-    public class ChromiumRecorderHub(IChromiumRecorderDomain domain, IChromiumEventCaptureService eventCapture) : Hub
+    /// <param name="overlaySettingsProvider">Provider of the overlay settings and the assertion vocabulary.</param>
+    public class ChromiumRecorderHub(
+        IChromiumRecorderDomain domain,
+        IChromiumEventCaptureService eventCapture,
+        RecorderOverlaySettingsProvider overlaySettingsProvider) : Hub
     {
         #region *** Constants    ***
         /// <summary>
@@ -38,6 +44,16 @@ namespace G4.Recorders.Chromium.Domain.Hubs
         /// recording events are unaffected by amendments.
         /// </remarks>
         public const string ReceiveLocatorAmendmentClientMethod = "ReceiveLocatorAmendment";
+
+        /// <summary>
+        /// Identifies the server-to-extension method that carries the overlay settings in effect.
+        /// </summary>
+        /// <remarks>
+        /// The payload is the settings model in a <c>{ Value = settings }</c> envelope: the target, the frame, and
+        /// the assertion and wait settings with the vocabulary. The value is null while no consumer is connected,
+        /// which removes the overlay from the page. An extension that predates the message ignores it.
+        /// </remarks>
+        public const string ReceiveRecorderSettingsClientMethod = "ReceiveRecorderSettings";
 
         /// <summary>
         /// Identifies the server-to-extension method that carries correlated locator test requests.
@@ -56,17 +72,30 @@ namespace G4.Recorders.Chromium.Domain.Hubs
 
         // Service that owns the broadcast of recorder events to connected consumers.
         private readonly IChromiumEventCaptureService _eventCapture = eventCapture;
+
+        // Owns the overlay settings; a consumer overrides them at runtime and the last consumer's disconnect drops
+        // the override.
+        private readonly RecorderOverlaySettingsProvider _overlaySettingsProvider = overlaySettingsProvider;
         #endregion
 
         #region *** Methods      ***
         /// <summary>
         /// Registers the calling SignalR connection as the recorder extension used for DOM lookup requests.
         /// </summary>
+        /// <remarks>
+        /// The extension also receives the overlay settings in effect, so it can draw the target frame and offer
+        /// assertions and waits as soon as a consumer listens.
+        /// </remarks>
+        /// <returns>A task that completes after the settings were handed to the transport.</returns>
         [HubMethodName(name: nameof(RegisterRecorder))]
-        public void RegisterRecorder()
+        public Task RegisterRecorder()
         {
             // Trust the transport-owned connection identifier rather than caller-provided identity data.
             _domain.Repository.Register(Context.ConnectionId);
+
+            // Hand over the settings now that this connection no longer counts as a consumer; later changes reach
+            // the extension through the relay.
+            return _domain.Repository.SendSettingsAsync(settings: _overlaySettingsProvider.Current);
         }
 
         /// <summary>
@@ -209,6 +238,32 @@ namespace G4.Recorders.Chromium.Domain.Hubs
         }
 
         /// <summary>
+        /// Overrides the overlay options for every connected consumer: the target, the frame switch, the assertion
+        /// switch, the chip delay, the wait switch and the suggested wait timeout.
+        /// </summary>
+        /// <remarks>
+        /// A missing field keeps the value of the recorder's <c>assertions.json</c>. Each call replaces the previous
+        /// override, and the override is dropped when the last consumer disconnects. The recorder extension receives
+        /// the resulting settings through the settings relay.
+        /// </remarks>
+        /// <param name="options">The override; null drops it.</param>
+        /// <returns>The options in effect after the change.</returns>
+        /// <exception cref="HubException">The target is unknown, or the wait timeout is zero or less.</exception>
+        [HubMethodName(name: nameof(SetRecorderOptions))]
+        public RecorderOptionsModel SetRecorderOptions(RecorderOptionsModel options)
+        {
+            try
+            {
+                return _overlaySettingsProvider.SetOptions(options);
+            }
+            catch (ArgumentException exception)
+            {
+                // Report the rejected value to the caller; detailed errors are not required to read it.
+                throw new HubException(exception.Message);
+            }
+        }
+
+        /// <summary>
         /// Launches a Chromium browser with the recorder extension loaded and returns its operating-system
         /// process id to the calling client.
         /// </summary>
@@ -248,10 +303,36 @@ namespace G4.Recorders.Chromium.Domain.Hubs
         }
 
         /// <inheritdoc />
+        public override async Task OnConnectedAsync()
+        {
+            // Complete the SignalR connection before counting it, so a failed handshake never leaves a stale entry.
+            await base.OnConnectedAsync().ConfigureAwait(false);
+
+            // Count every connection; one that registers as the extension later stops counting as a consumer.
+            _domain.Repository.AddConnection(Context.ConnectionId);
+
+            // Offer the overlay from the first consumer on.
+            await _domain.Repository
+                .SendSettingsAsync(settings: _overlaySettingsProvider.Current)
+                .ConfigureAwait(false);
+        }
+
+        /// <inheritdoc />
         public override async Task OnDisconnectedAsync(Exception exception)
         {
-            // Remove only recorder registrations; ordinary consumer connections are harmless no-ops.
+            // Forget the connection, and for a recorder extension fail what was waiting on it.
             _domain.Repository.Remove(Context.ConnectionId);
+
+            // Drop the runtime overlay options with the last consumer, so the next session starts from the file.
+            if (_domain.Repository.GetConsumerCount() == 0)
+            {
+                _overlaySettingsProvider.ResetOptions();
+            }
+
+            // Remove the overlay from the page when the last consumer left; otherwise confirm the settings.
+            await _domain.Repository
+                .SendSettingsAsync(settings: _overlaySettingsProvider.Current)
+                .ConfigureAwait(false);
 
             await base.OnDisconnectedAsync(exception).ConfigureAwait(false);
         }

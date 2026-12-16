@@ -36,6 +36,9 @@ namespace G4.Recorders.Chromium.Domain
         // Tracks SignalR connections that explicitly identified themselves as recorder extensions.
         private readonly ConcurrentDictionary<string, byte> _extensionConnections = new();
 
+        // Holds every open hub connection, extension or consumer, so the consumers can be counted.
+        private readonly ConcurrentDictionary<string, byte> _connections = new();
+
         // Sends server-to-extension requests without coupling the repository to a live hub instance.
         private readonly IHubContext<ChromiumRecorderHub> _hubContext = hubContext;
 
@@ -47,6 +50,16 @@ namespace G4.Recorders.Chromium.Domain
         #endregion
 
         #region *** Methods      ***
+        /// <inheritdoc />
+        public void AddConnection(string connectionId)
+        {
+            // Require a transport-owned identifier, because the count is kept by identifier.
+            ArgumentException.ThrowIfNullOrWhiteSpace(argument: connectionId);
+
+            // Record idempotently, so a repeated notification never counts a connection twice.
+            _connections[connectionId] = 0;
+        }
+
         /// <inheritdoc />
         public bool Complete(ChromiumPeekResponseModel response, string connectionId)
         {
@@ -115,6 +128,13 @@ namespace G4.Recorders.Chromium.Domain
             response.Matches ??= [];
 
             return pendingLocatorTest.Completion.TrySetResult(response);
+        }
+
+        /// <inheritdoc />
+        public int GetConsumerCount()
+        {
+            // Count the open connections that never registered as an extension; those are the listening clients.
+            return _connections.Keys.Count(predicate: id => !_extensionConnections.ContainsKey(id));
         }
 
         /// <inheritdoc />
@@ -223,7 +243,9 @@ namespace G4.Recorders.Chromium.Domain
                 return;
             }
 
-            // Stop selecting the connection as a request target before failing what was already sent to it.
+            // Stop counting the connection, then stop selecting it as a request target before failing what was
+            // already sent to it.
+            _connections.TryRemove(connectionId, out _);
             _extensionConnections.TryRemove(connectionId, out _);
 
             // Fail only correlations sent to this connection so other extension lifecycles remain isolated.
@@ -255,6 +277,27 @@ namespace G4.Recorders.Chromium.Domain
             // Report unimplemented rather than approximating pointer-move-and-offset behavior against a DOM
             // element without the physical screen mapping the UIA surface already has.
             throw new NotImplementedException("ResolveGroundedElementAsync is not implemented for the Chromium recorder surface yet.");
+        }
+
+        /// <inheritdoc />
+        public Task SendSettingsAsync(RecorderOverlaySettingsModel settings)
+        {
+            // Send nothing without an extension; an extension gets the settings when it registers.
+            var connectionIds = _extensionConnections.Keys.ToArray();
+            if (connectionIds.Length == 0)
+            {
+                return Task.CompletedTask;
+            }
+
+            // Offer the overlay only while a consumer listens; an empty message removes it from the page.
+            var effectiveSettings = GetConsumerCount() > 0 ? settings : null;
+
+            // Address the extensions only, so consumers never receive a message they do not handle.
+            return _hubContext.Clients
+                .Clients(connectionIds)
+                .SendAsync(
+                    method: ChromiumRecorderHub.ReceiveRecorderSettingsClientMethod,
+                    arg1: new { Value = effectiveSettings });
         }
 
         /// <inheritdoc />

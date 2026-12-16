@@ -55,6 +55,12 @@
                 "lib/locator-monitor.js",
                 "lib/event-catalog.js",
                 "lib/drag-tracker.js",
+                "lib/element-values.js",
+                "lib/step-check.js",
+                "lib/step-overlay-icons.js",
+                "lib/step-overlay-styles.js",
+                "lib/step-overlay-view.js",
+                "lib/step-overlay.js",
                 "js/content-script.js"
             ]
         }

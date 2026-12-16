@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- A strict policy on purpose: the recorder overlay has to work on pages that allow no inline styles or scripts. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; style-src 'nonce-assert-lab'; script-src 'nonce-assert-lab'; frame-src 'self' about:">
+  <title>G4 Chromium Recorder — Assert Lab</title>
+
+  <style nonce="assert-lab">
+    :root {
+      --page-foreground: #1f2933;
+      --page-background: #ffffff;
+      --panel-background: #f4f6f8;
+      --muted-foreground: #6b7280;
+      --border-color: #d7dde3;
+      --accent: #2563eb;
+      --font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      padding: 1.5rem;
+      color: var(--page-foreground);
+      background: var(--page-background);
+      font-family: var(--font-family);
+      line-height: 1.5;
+    }
+
+    h1 {
+      margin: 0 0 0.5rem;
+      font-size: 1.4rem;
+    }
+
+    h2 {
+      margin: 0 0 0.75rem;
+      font-size: 1.05rem;
+    }
+
+    .lab-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1rem;
+    }
+
+    .lab-case {
+      padding: 1rem;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      background: var(--panel-background);
+    }
+
+    .lab-hint {
+      margin: 0 0 0.75rem;
+      color: var(--muted-foreground);
+      font-size: 0.85rem;
+    }
+
+    .lab-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .lab-status {
+      margin: 0;
+      font-weight: 600;
+    }
+
+    .lab-busy {
+      color: var(--accent);
+    }
+
+    .lab-frame {
+      width: 100%;
+      height: 90px;
+      border: 1px solid var(--border-color);
+      background: var(--page-background);
+    }
+
+    .lab-hidden {
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>Assert Lab</h1>
+  <p class="lab-hint">
+    A page for trying the target frame and the <strong>Assert</strong> and <strong>Wait</strong> chip of the G4
+    Chromium recorder. Rest the pointer on an element while a client records.
+  </p>
+
+  <main class="lab-grid">
+    <section class="lab-case" data-test-id="assert-lab-text-case">
+      <h2>Text</h2>
+      <p class="lab-hint">A text that changes after a delay, for a text assertion and a wait.</p>
+      <p id="order-status" class="lab-status" data-test-id="assert-lab-order-status-text">Order received</p>
+      <div id="load-row" class="lab-row" data-test-id="assert-lab-load-row">
+        <button type="button" id="load-order" data-test-id="assert-lab-load-order-button">Load order</button>
+      </div>
+    </section>
+
+    <section class="lab-case" data-test-id="assert-lab-fields-case">
+      <h2>Fields</h2>
+      <p class="lab-hint">A typed value is read through the <code>value</code> attribute. A password is never read.</p>
+      <div class="lab-row">
+        <label for="customer-name">Customer</label>
+        <input type="text"
+               id="customer-name"
+               data-test-id="assert-lab-customer-name-input"
+               name="customer"
+               value="Dana">
+      </div>
+      <div class="lab-row">
+        <label for="customer-secret">Password</label>
+        <input type="password"
+               id="customer-secret"
+               data-test-id="assert-lab-customer-secret-input"
+               name="secret"
+               value="not-for-reading">
+      </div>
+    </section>
+
+    <section class="lab-case" data-test-id="assert-lab-states-case">
+      <h2>States</h2>
+      <p class="lab-hint">Selected, enabled and visible states, and a link with an address.</p>
+      <div class="lab-row">
+        <label>
+          <input type="checkbox"
+                 id="newsletter"
+                 data-test-id="assert-lab-newsletter-checkbox"
+                 checked
+                 name="newsletter">
+          Newsletter
+        </label>
+        <label>
+          <input type="checkbox"
+                 id="terms"
+                 data-test-id="assert-lab-terms-checkbox"
+                 name="terms">
+          Terms
+        </label>
+      </div>
+      <div class="lab-row">
+        <button type="button"
+                id="submit-order"
+                data-test-id="assert-lab-submit-order-button"
+                disabled>Submit order</button>
+        <a id="help-link" data-test-id="assert-lab-help-link" href="https://example.com/help">Help</a>
+      </div>
+      <div class="lab-row">
+        <button type="button" id="toggle-details" data-test-id="assert-lab-toggle-details-button">Toggle details</button>
+        <span id="order-details" data-test-id="assert-lab-order-details-text">Two items, express delivery</span>
+      </div>
+    </section>
+
+    <section class="lab-case" data-test-id="assert-lab-shadow-case">
+      <h2>Shadow roots</h2>
+      <p class="lab-hint">An element inside an open and inside a closed shadow root.</p>
+      <div id="open-shadow-host" class="lab-row" data-test-id="assert-lab-open-shadow-host"></div>
+      <div id="closed-shadow-host" class="lab-row" data-test-id="assert-lab-closed-shadow-host"></div>
+    </section>
+
+    <section class="lab-case" data-test-id="assert-lab-frame-case">
+      <h2>Frame</h2>
+      <p class="lab-hint">The overlay of an element in a frame is drawn inside that frame.</p>
+      <iframe id="lab-frame"
+              class="lab-frame"
+              title="Lab frame"
+              data-test-id="assert-lab-frame"
+              src="recorder-assert-lab-frame.html"></iframe>
+    </section>
+
+    <section class="lab-case" data-test-id="assert-lab-dialog-case">
+      <h2>Dialog</h2>
+      <p class="lab-hint">A modal dialog sits in the top layer; the overlay has to stay above it.</p>
+      <button type="button" id="open-dialog" data-test-id="assert-lab-open-dialog-button">Open dialog</button>
+      <dialog id="lab-dialog" data-test-id="assert-lab-dialog">
+        <p id="dialog-message" data-test-id="assert-lab-dialog-message-text">Order saved</p>
+        <button type="button" id="close-dialog" data-test-id="assert-lab-close-dialog-button">Close</button>
+      </dialog>
+    </section>
+  </main>
+
+  <script nonce="assert-lab">
+    (function initializeAssertLab() {
+      // How long the simulated load takes, long enough to add a wait before it ends.
+      const LOAD_DURATION_MILLISECONDS = 3000;
+
+      /**
+       * Simulates a slow load: a busy indicator is added, then removed as the status text changes.
+       *
+       * @returns {void}
+       */
+      function onLoadOrderClick() {
+        const statusElement = document.getElementById("order-status");
+        const busyElement = document.createElement("span");
+
+        // Add the busy indicator first, so a wait has an element to wait out.
+        busyElement.id = "busy-indicator";
+        busyElement.className = "lab-busy";
+        busyElement.dataset.testId = "assert-lab-busy-indicator";
+        busyElement.textContent = "Loading...";
+        statusElement.textContent = "Loading order";
+        document.getElementById("load-row").append(busyElement);
+
+        // Finish after the delay: the indicator leaves the page and the text settles.
+        globalThis.setTimeout(() => {
+          busyElement.remove();
+          statusElement.textContent = "Order loaded";
+        }, LOAD_DURATION_MILLISECONDS);
+      }
+
+      /**
+       * Shows or hides the order details, for the visible and not visible conditions.
+       *
+       * @returns {void}
+       */
+      function onToggleDetailsClick() {
+        document.getElementById("order-details").classList.toggle("lab-hidden");
+      }
+
+      /**
+       * Adds one button to a new shadow root of a host element.
+       *
+       * @param {string} hostId The id of the host element.
+       * @param {string} mode The shadow root mode, "open" or "closed".
+       * @param {string} text The button text.
+       * @returns {void}
+       */
+      function addShadowButton(hostId, mode, text) {
+        const shadowRoot = document.getElementById(hostId).attachShadow({ mode });
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.name = `${mode}-shadow-button`;
+        button.textContent = text;
+        shadowRoot.append(button);
+      }
+
+      // Build the shadow cases and bind the buttons once the markup above is parsed.
+      addShadowButton("open-shadow-host", "open", "Open shadow button");
+      addShadowButton("closed-shadow-host", "closed", "Closed shadow button");
+
+      document.getElementById("load-order").addEventListener("click", onLoadOrderClick);
+      document.getElementById("toggle-details").addEventListener("click", onToggleDetailsClick);
+
+      document.getElementById("open-dialog").addEventListener("click", () => {
+        document.getElementById("lab-dialog").showModal();
+      });
+
+      document.getElementById("close-dialog").addEventListener("click", () => {
+        document.getElementById("lab-dialog").close();
+      });
+    })();
+  </script>
+</body>
+
+</html>

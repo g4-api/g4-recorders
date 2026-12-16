@@ -28,6 +28,15 @@ Interaction events:
 > now; trusted `input` events update one field session, which is captured as one `SendKeys`
 > on commit regardless of pauses between keystrokes.
 
+Step events, added by the user through the in-page builder:
+
+| `event` | Meaning | `type` |
+| --- | --- | --- |
+| `Assert`, or the configured `Assertions:EventName` | An assertion on the targeted element (`value` carries `condition`, `operator`, `expected`, `attribute`, `actual`) | Assertion |
+| `WaitFlow`, or the configured `Waits:EventName` | A wait on the targeted element (the assertion fields and `timeoutMilliseconds`) | Wait |
+
+The frame, the chip and the builder are described in [Recorded assertions and waits](assertions.md#chromium-recorder). Their own clicks and keys are never recorded.
+
 Navigation events (type `Navigation`, top frame, full-page only):
 
 | `event` | Meaning |
@@ -39,7 +48,7 @@ Navigation events (type `Navigation`, top frame, full-page only):
 
 ## Locators
 
-Every element event carries a ranked list of locators for its target. Each locator was evaluated against the live page when the event was recorded, and only locators that resolve to exactly the target are kept. The events are `InvokeClick`, `InvokeDoubleClick`, `InvokeContextClick`, `InvokeMiddleClick`, `InvokeDragAndDrop`, `SendKeys`, `MoveMouseCursor`, `InvokeScroll` and `SubmitForm`. A drag and drop also carries the locators of its drop element.
+Every element event carries a ranked list of locators for its target. Each locator was evaluated against the live page when the event was recorded, and only locators that resolve to exactly the target are kept. The events are `InvokeClick`, `InvokeDoubleClick`, `InvokeContextClick`, `InvokeMiddleClick`, `InvokeDragAndDrop`, `SendKeys`, `MoveMouseCursor`, `InvokeScroll`, `SubmitForm` and the assertion and wait steps. A drag and drop also carries the locators of its drop element.
 
 The best XPath is the `chain.locator`. The whole list sits on the trigger node, `chain.path[0].properties`:
 

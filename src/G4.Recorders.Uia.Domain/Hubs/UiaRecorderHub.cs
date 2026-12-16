@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 using G4.Recorders.Common.Domain.Models;
 using G4.Recorders.Common.Domain;
-using G4.Recorders.Uia.Domain.Overlays;
+using G4.Recorders.Common.Domain.Overlays;
 
 namespace G4.Recorders.Uia.Domain.Hubs
 {

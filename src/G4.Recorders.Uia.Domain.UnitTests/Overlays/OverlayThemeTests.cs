@@ -24,6 +24,9 @@ namespace G4.Recorders.Uia.Domain.UnitTests.Overlays
             Assert.AreEqual("#050508", ColorTranslator.ToHtml(palette.AccentText));
             Assert.AreEqual("#0A0A14", ColorTranslator.ToHtml(palette.Background));
             Assert.AreEqual("#607080", ColorTranslator.ToHtml(palette.Border));
+            Assert.AreEqual("#445264", ColorTranslator.ToHtml(palette.BorderSoft));
+            Assert.AreEqual("#FF5C5C", ColorTranslator.ToHtml(palette.Fails));
+            Assert.AreEqual("#00E676", ColorTranslator.ToHtml(palette.Passes));
             Assert.AreEqual("#050508", ColorTranslator.ToHtml(palette.Header));
             Assert.AreEqual("#1A1A2A", ColorTranslator.ToHtml(palette.HighlightBackground));
             Assert.AreEqual("#8796A6", ColorTranslator.ToHtml(palette.MutedText));
@@ -55,6 +58,9 @@ namespace G4.Recorders.Uia.Domain.UnitTests.Overlays
             Assert.AreEqual(SystemColors.HighlightText, highContrast.AccentText);
             Assert.AreEqual(SystemColors.Window, highContrast.Background);
             Assert.AreEqual(SystemColors.WindowText, highContrast.Border);
+            Assert.AreEqual(SystemColors.WindowText, highContrast.BorderSoft);
+            Assert.AreEqual(SystemColors.WindowText, highContrast.Fails);
+            Assert.AreEqual(SystemColors.WindowText, highContrast.Passes);
             Assert.AreEqual(SystemColors.Window, highContrast.Header);
             Assert.AreEqual(SystemColors.Highlight, highContrast.HighlightBackground);
             Assert.AreEqual(SystemColors.HighlightText, highContrast.HighlightText);
