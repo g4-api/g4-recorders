@@ -95,9 +95,16 @@ These messages are explained in [install-and-operate/troubleshooting.md](install
 
 ## Path Finder
 
+### Test Path reads Error
+
+- **Cause:** The engine in the **Test with** list rejected the locator. On `Xpath3` the usual cause is a locator that is not valid XPath. On `Legacy` it is one of the three unsupported messages below.
+- **Check:** Hover the **Error** status. Its tooltip shows the message of the engine.
+- **Fix:** Correct the locator, or test it with the engine your driver session uses.
+- **Source:** `src/G4.Recorders.Uia.PathFinder/MainWindow.xaml.cs:285-294`, `src/G4.Recorders.Uia.PathFinder/XpathResolver.cs:26-44`
+
 ### Unsupported control type: NAME
 
-- **Cause:** An XPath segment used a control type name that Path Finder has no mapping for.
+- **Cause:** An XPath segment used a control type name that the `Legacy` engine of Path Finder has no mapping for.
 - **Check:** Look at the control type named in the message.
 - **Fix:** Use a UI Automation control type name.
 - **Source:** `src/G4.Recorders.Uia.PathFinder/XpathParser.cs:160`

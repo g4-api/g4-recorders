@@ -922,6 +922,20 @@ G4 Recorders Path Finder shows the UI-Automation path (an XPath-like locator) fo
 
 * Click **⬛ Stop** (or **Alt+S**) to pause tracking.
 
+### Test a locator
+
+* Type or paste a locator in the text box and click **Test Path**.
+* The status reads **Found**, **Not Found** or **Error**, with the time the search took.
+* Pick the engine in the **Test with** list. The names match the XPath engines of the UIA Driver Server.
+
+  | Engine | Use it for |
+  | --- | --- |
+  | `Legacy` | The original engine. It is the default and is deprecated. |
+  | `Xpath3` | Full XPath 3.1, such as `(//Button)[2]` or `contains(@Name, 'Save')`. |
+
+* On **Error**, hover the status to read the cause, for example an XPath syntax error.
+* Test on the engine your driver session uses. A few locators give other results on `Xpath3`. See [XPath engines](https://github.com/g4-api/uia-driver-server/blob/main/docs/locators.md#xpath-engines).
+
 ### Typical workflow
 
 * Open the target app.

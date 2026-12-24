@@ -26,7 +26,22 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<PackageReference Include="Uia.Xpath" Version="2026.12.24.6" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<ProjectReference Include="..\G4.Recorders.Uia.Domain\G4.Recorders.Uia.Domain.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="G4.Recorders.Uia.Domain.UnitTests" />
+	</ItemGroup>
+
+	<!-- The Xpath3 engine ships SaxonCS-HE, whose license asks for its text and source location in every copy. -->
+	<ItemGroup>
+		<None Update="licenses\**">
+			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
+		</None>
 	</ItemGroup>
 
 </Project>
