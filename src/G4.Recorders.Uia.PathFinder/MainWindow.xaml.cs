@@ -245,6 +245,12 @@ namespace G4.Recorders.Uia.PathFinder
             // Trim user-provided XPath from textbox
             var xpath = TxbPath.Text.Trim();
 
+            // Read the engine here, because the lookup below runs off the UI thread
+            var engine = CmbEngine.Text;
+
+            // Clear the cause of an earlier failed test
+            LblStatus.ToolTip = null;
+
             // Start stopwatch for performance measurement
             var sw = Stopwatch.StartNew();
 
@@ -260,8 +266,8 @@ namespace G4.Recorders.Uia.PathFinder
                 {
                     var automation = new CUIAutomation8();
 
-                    // Attempt to locate the element by XPath
-                    var element = automation.GetElement(xpath);
+                    // Attempt to locate the element by XPath with the selected engine
+                    var element = XpathResolver.Resolve(automation, xpath, engine);
 
                     // Return true if element was located
                     return element != null;
@@ -276,14 +282,15 @@ namespace G4.Recorders.Uia.PathFinder
                 LblStatus.Content = found ? "Found" : "Not Found";
                 LblTime.Content = $"{sw.Elapsed.TotalSeconds:0.000}s";
             }
-            catch (Exception)
+            catch (Exception exception)
             {
                 // Stop ticker to prevent leaks
                 ticker.Stop();
 
-                // Report error to user
+                // Report error to user, with the cause on hover
                 LblStatus.Foreground = Brushes.Red;
                 LblStatus.Content = "Error";
+                LblStatus.ToolTip = exception.Message;
             }
             finally
             {

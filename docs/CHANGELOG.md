@@ -2,6 +2,21 @@
 
 All notable user-visible changes to the G4 recorders are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- Path Finder tests a locator with either XPath engine of the UIA Driver Server. A **Test with** list selects
+  `Legacy`, the default, or `Xpath3`, which reads full XPath 3.1 through the
+  [Uia.Xpath](https://github.com/g4-api/uia-xpath) library. See [Test a locator](../README.md#test-a-locator).
+- On a failed test, the **Error** status of Path Finder shows the cause as a tooltip.
+- The Path Finder release includes the SaxonCS-HE license and a third-party notice in the `licenses` folder.
+
+### Deprecated
+
+- The `Legacy` engine of Path Finder, together with the engine of the same name in the UIA Driver Server. It stays
+  the default in this release.
+
 ## 2026.12.16.23
 
 ### Added
