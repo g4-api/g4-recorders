@@ -7,7 +7,7 @@
         WindowStyle="ToolWindow"
         Title="G4 Recorders Path Finder v1.0"
         ResizeMode="NoResize"
-        Height="290"
+        Height="322"
         Width="370">
     <Grid>
         <Label Content="G4 Recorders Path Finder v1.0"
@@ -141,6 +141,23 @@
                 Click="BtnSetPosition_Click"
                 AccessKeyManager.AccessKeyPressed="BtnSetPosition_AccessKeyPressed"
                 Cursor="Hand"/>
+
+        <Label Content="Test with:"
+               HorizontalAlignment="Left"
+               Margin="11,232,0,0"
+               VerticalAlignment="Top"/>
+
+        <ComboBox HorizontalAlignment="Left"
+                  Margin="76,235,0,0"
+                  VerticalAlignment="Top"
+                  Width="154"
+                  Name="CmbEngine"
+                  AutomationProperties.Name="XPath engine"
+                  SelectedIndex="0"
+                  ToolTip="The XPath engine of the UIA Driver Server that Test Path uses.">
+            <ComboBoxItem Content="Legacy"/>
+            <ComboBoxItem Content="Xpath3"/>
+        </ComboBox>
 
         <Label Content=""
                HorizontalAlignment="Left"
