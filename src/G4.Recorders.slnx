@@ -11,7 +11,7 @@
     <File Path="../LICENSE" />
   </Folder>
   <Folder Name="/.github/">
-    <File Path="../.github/workflows/release-pipline.yml" />
+    <File Path="../.github/workflows/release-pipeline.yml" />
   </Folder>
   <Project Path="G4.Recorders.Android.Domain.UnitTests/G4.Recorders.Android.Domain.UnitTests.csproj" />
   <Project Path="G4.Recorders.Android.Domain/G4.Recorders.Android.Domain.csproj" />
