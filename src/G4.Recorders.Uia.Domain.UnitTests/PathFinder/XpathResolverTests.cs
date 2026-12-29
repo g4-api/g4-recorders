@@ -8,10 +8,9 @@ using System.Windows.Threading;
 
 using G4.Recorders.Uia.Domain.Extensions;
 using G4.Recorders.Uia.PathFinder;
+using G4.Xpath.Core;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-
-using Uia.Xpath;
 
 using UIAutomationClient;
 
