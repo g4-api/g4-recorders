@@ -1,6 +1,6 @@
 # G4 Recorders — UI Automation, Chromium & SAP Recording Tools
 
-[![Build & Release](https://github.com/g4-api/g4-recorders/actions/workflows/release-pipline.yml/badge.svg)](https://github.com/g4-api/g4-recorders/actions/workflows/release-pipline.yml)
+[![Build & Release](https://github.com/g4-api/g4-recorders/actions/workflows/release-pipeline.yml/badge.svg)](https://github.com/g4-api/g4-recorders/actions/workflows/release-pipeline.yml)
 
 ## Table of Contents
 
