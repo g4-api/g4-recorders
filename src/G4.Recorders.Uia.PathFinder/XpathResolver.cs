@@ -1,6 +1,6 @@
 using G4.Recorders.Uia.Domain;
-
-using Uia.Xpath;
+using G4.Xpath.Core;
+using G4.Xpath.Uia;
 
 using UIAutomationClient;
 
@@ -11,7 +11,7 @@ namespace G4.Recorders.Uia.PathFinder
     /// </summary>
     /// <remarks>
     /// The original engine resolves the recorder's XPath-like syntax one hierarchy segment at a time.
-    /// The Xpath3 engine hands the complete locator to the Uia.Xpath library.
+    /// The Xpath3 engine hands the complete locator to the G4.Xpath.Uia library.
     /// </remarks>
     internal static class XpathResolver
     {

@@ -2,6 +2,12 @@
 
 All notable user-visible changes to the G4 recorders are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Changed
+
+- Path Finder uses the `G4.Xpath.Uia` package, the new name of `Uia.Xpath`. Locators return the same results.
+
 ## 2026.12.24.24
 
 ### Added
