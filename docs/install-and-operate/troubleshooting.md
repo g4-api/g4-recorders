@@ -271,6 +271,28 @@ Recorder messages are written to the console window of the recorder. Messages fr
 - **Fix:** Restore that step by hand. `adb shell settings delete secure enabled_accessibility_services` switches the recorder service off when no other service was on; `adb reverse --remove tcp:9958` removes the port mapping.
 - **Source:** `src/G4.Recorders.Android.Domain/AndroidRecorderLauncher.cs`, `StopAsync`
 
+## Swing recorder
+
+### Process NUMBER is already recorded
+
+- **Cause:** The recorder records one application at a time, and another client still uses it.
+- **Check:** The number in the message is the recorded Java process.
+- **Fix:** Stop that recording in its client, or call `DELETE /api/v4/g4/recorders/swing/recorder/application/<number>`.
+- **Source:** `src/G4.Recorders.Swing.Domain/SwingRecorderRepository.cs`, `StartAsync`
+
+### No Java runtime for attaching was found
+
+- **Cause:** The `agent` folder next to the program is not complete. A source build has no runtime for attaching.
+- **Check:** Look for `agent/attach/bin` in the recorder folder. A 32-bit application on Windows needs `agent/attach-x86`.
+- **Fix:** Unpack the whole release asset again. For a source build, set `SwingAgent:AttachRuntime` in `appsettings.json` to a JDK folder.
+- **Source:** `src/G4.Recorders.Swing.Domain/G4.Recorders.Swing.Domain.csproj`, the `G4.Swing.Agents` package
+
+### Steps are missing from a Swing recording
+
+- **Cause:** The application opened a dialog of the operating system, or continued in a second Java process.
+- **Check:** Call `GET /api/v4/g4/recorders/swing/recorder/applications` and compare the process with the one you record.
+- **Fix:** Record the other Java process, or use the UIA recorder for a dialog of Windows. See the [limits](../events/swing-events.md#limits).
+
 ---
 
 ## Any recorder

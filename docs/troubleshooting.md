@@ -36,6 +36,9 @@ These messages are explained in [install-and-operate/troubleshooting.md](install
 | Failed to start PACKAGE on device SERIAL | Android |
 | No Android recorder app is connected | Android |
 | The Android recorder failed to STEP while stopping | Android |
+| Process NUMBER is already recorded | Swing |
+| No Java runtime for attaching was found | Swing |
+| Steps are missing from a Swing recording | Swing |
 | SAP Logon did not start | SAP |
 | Failed to install the input hooks; the user32 stream is incomplete | SAP |
 | A recording is already running with different values | SAP |

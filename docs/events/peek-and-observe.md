@@ -31,6 +31,7 @@ The method names come from the `HubMethodName` attributes in `UiaRecorderHub.cs:
 | Chromium | Forwards the request to the connected extension and waits for its answer, with a 5-second timeout (`ChromiumRecorderRepository.cs:32`). With no extension, or more than one, the lookup fails with "No Chromium recorder extension is connected." or "More than one Chromium recorder extension is connected; the target is ambiguous." (`ChromiumRecorderRepository.cs`, `GetElementChainAsync`). |
 | SAP | Resolves the chain through SAP GUI. `SendPeekCurrent` throws the same cursor message as UIA (`SapRecorderHub.cs:181`). |
 | Android | Forwards the request to the connected recorder app and waits for its answer, with a 5-second timeout. Coordinates are screen pixels; `SendPeekCurrent` returns the node of the last interaction. With no app, or more than one, the lookup fails with "No Android recorder app is connected." or "More than one Android recorder app is connected; the target is ambiguous." (`AndroidRecorderRepository.cs`, `GetElementChainAsync`). |
+| Swing | Asks the recorded application, with a 5-second timeout. Coordinates are the screen units of Java; `SendPeekCurrent` returns the control under the mouse. With no recorded application the lookup fails with "No Swing application is recorded. Start a recording first." |
 
 Other hub methods:
 
@@ -40,12 +41,13 @@ Other hub methods:
 | Chromium | `RegisterRecorder`, `SendRecordingEvent`, `SendPeekResponse`, `SendLocatorTestResponse`, `SendLocatorAmendment`, `StartRecorder`, `StopRecorder` |
 | SAP | `FlushRecorder`, `GetRecorderStatus`, `StartRecorder`, `StopRecorder` |
 | Android | `FlushRecorder`, `RegisterRecorder`, `SendRecordingEvent`, `SendPeekResponse`, `SendFlushResponse`, `StartRecorder`, `StopRecorder` |
+| Swing | `FlushRecorder`, `StartRecorder`, `StopRecorder` |
 
 The extension handles the server message `ReceivePeekRequest` and answers with `SendPeekResponse`. A client never calls these two. The extension also answers `ReceiveLocatorTestRequest` with `SendLocatorTestResponse` and sends `SendLocatorAmendment`; see [Test a locator](#test-a-locator) and [Locator amendments](#locator-amendments). The Android recorder app does the same, and also answers `ReceiveFlushRequest` with `SendFlushResponse` and handles `CloseRecorder`.
 
 ## REST routes
 
-The route prefix is `/api/v4/g4/recorders/<recorder>/recorder`, where `<recorder>` is `uia`, `chromium`, `sap` or `android`. The ports are 9955 for UIA, 9956 for Chromium, 9957 for SAP and 9958 for Android.
+The route prefix is `/api/v4/g4/recorders/<recorder>/recorder`, where `<recorder>` is `uia`, `chromium`, `sap`, `android` or `swing`. The ports are 9955 for UIA, 9956 for Chromium, 9957 for SAP, 9958 for Android and 9959 for Swing.
 
 | Method and route | Query | What it does |
 | --- | --- | --- |
@@ -59,17 +61,19 @@ The observe routes act on the machine that runs the recorder, not on the caller 
 
 ### Which routes work on which recorder
 
-| Route | UIA | Chromium | SAP | Android |
-| --- | --- | --- | --- | --- |
-| `GET element` | Works. `500` if the cursor cannot be read. | Works. `503` if no single extension is connected. `504` if the extension does not answer in time. | Works. `500` if the cursor cannot be read. `503` if SAP Logon is not running, scripting is disabled, or SAP GUI does not answer in time. | Works. `503` if no single recorder app is connected. `504` if the app does not answer in time. |
-| `GET observe` | Works. | Not implemented. `501`. | Works. | Works, through adb on the device being recorded. `503` if adb or the device is unavailable. |
-| `POST point` | Works. | Not implemented. `501`. | Works. | Not implemented. `501`. |
-| `POST ground` | Works. | Not implemented. `501`. | Works. `503` for the same reasons as `element`. | Not implemented. `501`. |
-| `POST focus` | Works. | Not implemented. `501`. | Works. `400` if neither `windowTitle` nor `processName` is given. | Not implemented. `501`. |
+| Route | UIA | Chromium | SAP | Android | Swing |
+| --- | --- | --- | --- | --- | --- |
+| `GET element` | Works. `500` if the cursor cannot be read. | Works. `503` if no single extension is connected. `504` if the extension does not answer in time. | Works. `500` if the cursor cannot be read. `503` if SAP Logon is not running, scripting is disabled, or SAP GUI does not answer in time. | Works. `503` if no single recorder app is connected. `504` if the app does not answer in time. | Works while an application is recorded. `503` otherwise, or if it does not answer. |
+| `GET observe` | Works. | Not implemented. `501`. | Works. | Works, through adb on the device being recorded. `503` if adb or the device is unavailable. | No route yet. |
+| `POST point` | Works. | Not implemented. `501`. | Works. | Not implemented. `501`. | No route yet. |
+| `POST ground` | Works. | Not implemented. `501`. | Works. `503` for the same reasons as `element`. | Not implemented. `501`. | No route yet. |
+| `POST focus` | Works. | Not implemented. `501`. | Works. `400` if neither `windowTitle` nor `processName` is given. | Not implemented. `501`. | No route yet. |
 
 For Chromium, the repository throws `NotImplementedException` for `GetScreenshot`, `MovePointer`, `ResolveGroundedElement` and `SetWindowFocus` (`ChromiumRecorderRepository.cs:196,204,257,265`). The controller turns each one into a `501` problem response (`src/G4.Recorders.Chromium/Controllers/RecorderController.cs:133,165,205,237`).
 
 The SAP recorder also has `GET status`, which returns the recording status of each session (`src/G4.Recorders.Sap/Controllers/RecorderController.cs:274`).
+
+The Swing recorder also has `GET applications`, `POST application` and `DELETE application/{processId}`; see [Module 8](../install-and-operate/08-swing-recorder.md).
 
 ### Test a locator
 

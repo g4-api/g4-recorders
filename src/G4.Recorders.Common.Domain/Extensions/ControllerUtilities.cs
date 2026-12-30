@@ -98,6 +98,35 @@ namespace G4.Recorders.Common.Domain.Extensions
         }
 
         /// <summary>
+        /// Writes the G4 SwingRecorder ASCII logo to the console, including the specified version number.
+        /// </summary>
+        /// <param name="version">The version number to display in the logo.</param>
+        public static void WriteSwingAsciiLogo(string version)
+        {
+            // Compose the banner with the release version the pipeline stamps into Program.cs.
+            string[] logo =
+            [
+                "  ____          _                  ",
+                " / ___|_      _(_)_ __   __ _      ",
+                " \\___ \\ \\ /\\ / / | '_ \\ / _` |     ",
+                "  ___) \\ V  V /| | | | | (_| |     ",
+                " |____/ \\_/\\_/ |_|_| |_|\\__, |     ",
+                "                        |___/      ",
+                "            G4 - Swing Recorder    ",
+                "            Powered by Jemmy       ",
+                "                                   ",
+                "  Version: " + version,
+                "  Project: https://github.com/g4-api/g4-recorders",
+                "                                   "
+            ];
+
+            // Replace any previous console output with the banner, using UTF-8 so the art renders unchanged.
+            Console.Clear();
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            Console.WriteLine(string.Join("\n", logo));
+        }
+
+        /// <summary>
         /// Writes the G4 UiaRecorder ASCII logo to the console, including the specified version number.
         /// </summary>
         /// <param name="version">The version number to display in the logo.</param>

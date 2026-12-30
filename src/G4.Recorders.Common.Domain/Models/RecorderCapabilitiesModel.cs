@@ -84,6 +84,12 @@ namespace G4.Recorders.Common.Domain.Models
         /// </summary>
         public const string DeviceScreenPixels = "device-screen-pixels";
 
+        /// <summary>
+        /// Names the coordinate space of a Java application, in the units of its screen. Java 9 and later divide the
+        /// pixels by the scale of the display, and Java 8 uses the pixels.
+        /// </summary>
+        public const string JavaScreenUnits = "java-screen-units";
+
         public const string PhysicalDesktopDevicePixels = "physical-desktop-device-pixels";
 
         /// <summary>

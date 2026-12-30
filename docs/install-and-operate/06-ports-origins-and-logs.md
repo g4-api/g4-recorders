@@ -23,13 +23,13 @@ In this module, you will:
 | Chromium | 9956 | `Kestrel:Endpoints:Http:Url` in `appsettings.json` |
 | SAP | 9957 | `Kestrel:Endpoints:Http:Url` in `appsettings.json` |
 | Android | 9958 | `Kestrel:Endpoints:Http:Url` in `appsettings.json` |
-| Android | 9958 | `Kestrel:Endpoints:Http:Url` in `appsettings.json` |
+| Swing | 9959 | `Kestrel:Endpoints:Http:Url` in `appsettings.json` |
 
 Each value looks like `http://+:9955`. The `+` means the recorder listens on every network address of the machine.
 
 > **⚠️ Warning:** The G4 Hub Worker also defaults to port 9955, the same port as the UIA recorder. Do not run both on one machine without changing one of them.
 
-If you start a recorder from Visual Studio or with `dotnet run`, the launch profile applies instead. For UIA it is `http://localhost:5031`, for Chromium `http://localhost:5064`, for SAP `http://localhost:9957` and for Android `http://localhost:9958`.
+If you start a recorder from Visual Studio or with `dotnet run`, the launch profile applies instead. For UIA it is `http://localhost:5031`, for Chromium `http://localhost:5064`, for SAP `http://localhost:9957`, for Android `http://localhost:9958` and for Swing `http://localhost:9959`.
 
 ---
 

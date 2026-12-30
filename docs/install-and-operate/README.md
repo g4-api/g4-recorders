@@ -21,6 +21,7 @@ By the end you will have:
 - Started the Chromium recorder and launched a recorder browser
 - Started the SAP recorder and understood how its settings are chosen
 - Started the Android recorder and recorded an app on a device
+- Started the Swing recorder and recorded a Java application
 - Opened the right ports and allowed the right origins
 - Checked every recorder with its ping route
 
@@ -50,6 +51,7 @@ Work through these in order. Each one builds on the previous.
 | 5 | [The Android recorder](05-android-recorder.md) | Start the Android recorder and record an app | ~8 min |
 | 6 | [Ports, origins and log levels](06-ports-origins-and-logs.md) | Change a port, allow an origin, raise a log level | ~5 min |
 | 7 | [Verify with the ping routes](07-verify-with-the-ping-routes.md) | Check that each recorder answers | ~4 min |
+| 8 | [The Swing recorder](08-swing-recorder.md) | Record a Java Swing application | ~8 min |
 
 **Stuck along the way?** See [Troubleshooting](troubleshooting.md).
 
