@@ -23,7 +23,7 @@ Every event is named after the G4 plugin that repeats it.
 | `SendKeys` | the text of one field, sent once when you leave the field | Keyboard | `{ "text", "clear" }`, or `{ "text": "***", "clear": true, "isRedacted": true }` for a password |
 | `SendKeys` | a key together with Control, Alt, Shift or Meta | Keyboard | `{ "text", "modifiers" }` |
 | `SendKeyboardKey` | Enter, Escape and the function keys | Keyboard | `{ "key" }` |
-| `SetSwingCell` | an edited table cell | Form | `{ "column", "where", "value" }`, or `row` instead of `where` |
+| `SetSwingCell` | an edited table cell | Form | `{ "column", "where", "value" }`, or `row` instead of `where`. In a cell with a password field, `value` is `***` and `isRedacted` is `true` |
 | `SetSwingProperty` | a slider, a spinner or a divider | Form | `{ "name", "value" }` |
 | `SelectSwingFiles` | the files chosen in a Swing file chooser | Form | `{ "paths" }` |
 | `InvokeSwingMethod` | opening or closing a tree folder, and closing a window | Form | `{ "method", "arguments" }` |

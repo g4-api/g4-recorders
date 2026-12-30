@@ -80,7 +80,7 @@ A client can start the recording over the hub instead. The hub method is `StartR
 
 Click, type and choose as usual. Every step becomes one event. A text becomes an event when you leave the field. The [Swing events](../events/swing-events.md) page lists all of them.
 
-The recorder never sends the text of a password field.
+The recorder never sends the text of a password field, also not when the field is inside a table cell.
 
 ---
 
