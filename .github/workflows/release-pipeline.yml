@@ -1,4 +1,4 @@
-# Workflow to build and release G4 Recorders (UIA, Chromium, SAP & Android) for production
+# Workflow to build and release G4 Recorders (UIA, Chromium, SAP, Android & Swing) for production
 name: Build & Release
 
 # Define permissions for the workflow
@@ -30,6 +30,8 @@ env:
   buildPlatform: 'any cpu'
   chromiumProjectName: G4.Recorders.Chromium
   sapProjectName: G4.Recorders.Sap
+  swingDomainProjectName: G4.Recorders.Swing.Domain
+  swingProjectName: G4.Recorders.Swing
   uiaProjectName: G4.Recorders.Uia
   uiaPathFinderProjectName: G4.Recorders.Uia.PathFinder
 
@@ -97,6 +99,22 @@ jobs:
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         dotnet test G4.Recorders.Sap.Domain.UnitTests/G4.Recorders.Sap.Domain.UnitTests.csproj --filter "TestCategory!=LocalOnly"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    # The live tests record the simulator of the Swing driver, from the release with the version of the agent package
+    - name: Invoke Swing Domain Tests
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        $PSNativeCommandUseErrorActionPreference = $true
+        [xml]$project = Get-Content -LiteralPath "${{ env.swingDomainProjectName }}/${{ env.swingDomainProjectName }}.csproj" -Raw
+        $version = $project.SelectSingleNode("//PackageReference[@Include='G4.Swing.Agents']").Version
+        $folder = Join-Path $env:RUNNER_TEMP 'swing-simulator'
+        gh release download "v$version" --repo g4-api/swing-driver-server --pattern "Swing.DriverServer.Simulator.*.zip" --dir $folder
+        Expand-Archive -Path (Join-Path $folder '*.zip') -DestinationPath $folder
+        $env:SWING_RECORDER_JAVA_HOME = $env:JAVA_HOME_21_X64
+        $env:SWING_RECORDER_SIMULATOR = Join-Path $folder 'swing-simulator.jar'
+        dotnet test G4.Recorders.Swing.Domain.UnitTests/G4.Recorders.Swing.Domain.UnitTests.csproj
 
     - name: Invoke UIA Domain Tests
       shell: pwsh
@@ -579,6 +597,148 @@ jobs:
         name: ${{ matrix.artifactName }}
         path: ${{ env.artifactStagingDirectory }}/*
 
+  # Job to build and publish the G4 Recorders Swing host, with the agent and the runtime that attaches it, for every
+  # desktop platform
+  build-swing-recorder:
+    name: Build & Publish G4 Recorders - Swing ${{ matrix.runtime }} Version ${{ needs.new-version.outputs.buildVersion }}
+    runs-on: ${{ matrix.runner }}
+    needs: new-version
+    if: ${{ needs.new-version.result == 'success' && needs.new-version.outputs.validVersion == 'True' }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            runtime: win-x64
+            archiveExtension: zip
+            artifactName: swing-recorder-win-drop
+          - runner: ubuntu-latest
+            runtime: linux-x64
+            archiveExtension: tar.gz
+            artifactName: swing-recorder-linux-drop
+          # The host is framework-dependent, so the Apple Silicon runner publishes both macOS runtime identifiers.
+          - runner: macos-latest
+            runtime: osx-x64
+            archiveExtension: tar.gz
+            artifactName: swing-recorder-osx-x64-drop
+          - runner: macos-latest
+            runtime: osx-arm64
+            archiveExtension: tar.gz
+            artifactName: swing-recorder-osx-arm64-drop
+
+    # Set environment variables specific to the build job
+    env:
+      buildVersion: ${{ needs.new-version.outputs.buildVersion }}
+
+    steps:
+    # Step to checkout the repository
+    - name: Checkout repository
+      uses: actions/checkout@v5
+
+    # Step to setup .NET Core SDK
+    - name: Setup .NET Core SDK
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: 10.x
+
+    # Step to restore packages
+    - name: Restore Packages
+      shell: pwsh
+      run: dotnet restore ${{ env.swingProjectName }}/${{ env.swingProjectName }}.csproj
+
+    # Step to set the G4 Recorders - Swing version
+    - name: Set Version v${{ env.buildVersion }}
+      shell: pwsh
+      run: |
+        $filePath          = "${{ env.swingProjectName }}/Program.cs"
+        $tempVersion       = '"0000.00.00.0000"'
+        $version           = '"${{ env.buildVersion }}"'
+        $content           = Get-Content -LiteralPath $filePath -Raw -ErrorAction Stop
+        $placeholderCount  = ([regex]::Matches($content, [regex]::Escape($tempVersion))).Count
+
+        if ($placeholderCount -ne 1) {
+            throw "Expected exactly one version placeholder in '$filePath', but found $placeholderCount."
+        }
+
+        $newContent = $content.Replace($tempVersion, $version)
+        Set-Content -LiteralPath $filePath -Value $newContent -NoNewline
+
+    # Step to publish the project
+    - name: Publish
+      shell: pwsh
+      run: >-
+        dotnet publish
+        ${{ env.swingProjectName }}/${{ env.swingProjectName }}.csproj
+        --configuration ${{ env.buildConfiguration }}
+        --runtime ${{ matrix.runtime }}
+        --self-contained false
+        --output ${{ env.binariesDirectory }}/${{ env.swingProjectName }}/publish
+
+    # Step to add the Java runtime that loads the agent into a running application. The package has no runtime, because
+    # every system needs its own, so take the one the Swing driver of the same version was released with
+    - name: Add the Attach Runtime
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        $PSNativeCommandUseErrorActionPreference = $true
+        [xml]$project = Get-Content -LiteralPath "${{ env.swingDomainProjectName }}/${{ env.swingDomainProjectName }}.csproj" -Raw
+        $version = $project.SelectSingleNode("//PackageReference[@Include='G4.Swing.Agents']").Version
+        $folder = Join-Path $env:RUNNER_TEMP 'swing-driver'
+        $archive = Join-Path $env:RUNNER_TEMP "swing-driver.${{ matrix.archiveExtension }}"
+        $fileName = "Swing.DriverServer.$version-${{ matrix.runtime }}.${{ matrix.archiveExtension }}"
+        gh release download "v$version" --repo g4-api/swing-driver-server --pattern $fileName --output $archive
+        New-Item -Path $folder -ItemType Directory | Out-Null
+
+        if ("${{ matrix.archiveExtension }}" -eq "zip") {
+            Expand-Archive -Path $archive -DestinationPath $folder
+        }
+        else {
+            tar -xzf $archive -C $folder
+        }
+
+        # Windows also has a 32-bit runtime, for 32-bit applications
+        $agentPath = "${{ env.binariesDirectory }}/${{ env.swingProjectName }}/publish/agent"
+        Get-ChildItem -Path (Join-Path $folder 'agent') -Directory -Filter 'attach*' |
+            Copy-Item -Destination $agentPath -Recurse
+
+        # A missing file only shows when somebody records, so fail here
+        $programName = if ("${{ matrix.runtime }}" -eq "win-x64") { 'java.exe' } else { 'java' }
+
+        foreach ($path in "$agentPath/swing-agent.jar", "$agentPath/attach/bin/$programName") {
+            if (-not (Test-Path -LiteralPath $path)) {
+                throw "The published recorder is incomplete: $path"
+            }
+        }
+
+    # Step to create a build artifact
+    - name: Create Build Artifact
+      shell: pwsh
+      run: |
+        New-Item -Path "${{ env.artifactStagingDirectory }}" -ItemType Directory
+        $archivePath = "${{ env.artifactStagingDirectory }}/swing-recorder.${{ env.buildVersion }}-${{ matrix.runtime }}.${{ matrix.archiveExtension }}"
+
+        if ("${{ matrix.archiveExtension }}" -eq "zip") {
+          Compress-Archive `
+              -Path ${{ env.binariesDirectory }}/${{ env.swingProjectName }}/publish/* `
+              -DestinationPath $archivePath
+        }
+        else {
+          tar -czf $archivePath -C ${{ env.binariesDirectory }}/${{ env.swingProjectName }}/publish .
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "tar failed with exit code $LASTEXITCODE."
+          }
+        }
+
+    # Step to upload the build artifact
+    - name: Upload a Build Artifact
+      uses: actions/upload-artifact@v6
+      with:
+        name: ${{ matrix.artifactName }}
+        path: ${{ env.artifactStagingDirectory }}/*
+
   # Job to create a GitHub release and tag the new version
   create-release:
     name: New GitHub Release Version ${{ needs.new-version.outputs.buildVersion }}
@@ -591,6 +751,7 @@ jobs:
       - build-chromium-recorder
       - build-sap-recorder
       - build-android-recorder
+      - build-swing-recorder
     if: success()
 
     # Set environment variables specific to the release job
@@ -661,6 +822,27 @@ jobs:
       uses: actions/download-artifact@v7
       with:
         name: android-recorder-osx-arm64-drop
+
+    # Step to download G4 Recorders - Swing build artifacts
+    - name: Download G4 Recorders - Swing Windows Build Artifacts
+      uses: actions/download-artifact@v7
+      with:
+        name: swing-recorder-win-drop
+
+    - name: Download G4 Recorders - Swing Linux Build Artifacts
+      uses: actions/download-artifact@v7
+      with:
+        name: swing-recorder-linux-drop
+
+    - name: Download G4 Recorders - Swing macOS Intel Build Artifacts
+      uses: actions/download-artifact@v7
+      with:
+        name: swing-recorder-osx-x64-drop
+
+    - name: Download G4 Recorders - Swing macOS Apple Silicon Build Artifacts
+      uses: actions/download-artifact@v7
+      with:
+        name: swing-recorder-osx-arm64-drop
 
     # Step to create a GitHub release and tag
     - name: Create GitHub Release & Tag v${{ env.buildVersion }}

@@ -24,6 +24,9 @@
   <Project Path="G4.Recorders.Sap.Domain.UnitTests/G4.Recorders.Sap.Domain.UnitTests.csproj" />
   <Project Path="G4.Recorders.Sap.Domain/G4.Recorders.Sap.Domain.csproj" />
   <Project Path="G4.Recorders.Sap/G4.Recorders.Sap.csproj" />
+  <Project Path="G4.Recorders.Swing.Domain.UnitTests/G4.Recorders.Swing.Domain.UnitTests.csproj" />
+  <Project Path="G4.Recorders.Swing.Domain/G4.Recorders.Swing.Domain.csproj" />
+  <Project Path="G4.Recorders.Swing/G4.Recorders.Swing.csproj" />
   <Project Path="G4.Recorders.Uia.Domain.UnitTests/G4.Recorders.Uia.Domain.UnitTests.csproj" Id="a6b0cf95-66b8-4de8-b833-3148a6c0f5cf" />
   <Project Path="G4.Recorders.Uia.Domain/G4.Recorders.Uia.Domain.csproj" Id="e985ad15-8ed6-4d27-b2c0-defda9f65e8e" />
   <Project Path="G4.Recorders.Uia.PathFinder/G4.Recorders.Uia.PathFinder.csproj" Id="6a3d6982-6ab8-4490-96aa-b47ca3f7fdfd" />

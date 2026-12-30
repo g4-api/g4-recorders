@@ -244,6 +244,12 @@ In Windows PowerShell, type `curl.exe` instead of `curl`. The recipes use files 
    dotnet publish G4.Recorders.Android/G4.Recorders.Android.csproj --configuration Release --self-contained false --output ../artifacts/android
    ```
 
+7. Publish the Swing recorder with `dotnet`.
+
+   ```bash
+   dotnet publish G4.Recorders.Swing/G4.Recorders.Swing.csproj --configuration Release --self-contained false --output ../artifacts/swing
+   ```
+
 **Verify:**
 
 - Each output folder holds the recorder program. The Chromium folder also holds `G4.Recorders.Chromium.Extension`, and the Android folder holds `G4.Recorders.Android.App.Drop`.

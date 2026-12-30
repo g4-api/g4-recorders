@@ -1,6 +1,6 @@
 # Module 7: Verify with the ping routes
 
-[⬅ Back to overview](README.md) · [⬅ Module 6](06-ports-origins-and-logs.md)
+[⬅ Back to overview](README.md) · [⬅ Module 6](06-ports-origins-and-logs.md) · [Next: Module 8 ➡](08-swing-recorder.md)
 
 ⏱️ **About 4 minutes**
 
@@ -26,6 +26,7 @@ The route includes the recorder name. The shared route `/api/v4/g4/ping` does no
    curl http://localhost:9956/api/v4/g4/recorders/chromium/ping
    curl http://localhost:9957/api/v4/g4/recorders/sap/ping
    curl http://localhost:9958/api/v4/g4/recorders/android/ping
+   curl http://localhost:9959/api/v4/g4/recorders/swing/ping
    ```
 
 3. Check that each command prints a small JSON object with `"message": "Pong"` and `"status": "OK"`. It also lists the host name, the operating system and the runtime.
@@ -51,6 +52,7 @@ If a call fails, go to the [troubleshooting page](troubleshooting.md).
    | Chromium | `http://localhost:9956/swagger` |
    | SAP | `http://localhost:9957/swagger` |
    | Android | `http://localhost:9958/swagger` |
+   | Swing | `http://localhost:9959/swagger` |
 
 3. Expand a route and use **Try it out** to call it.
 
@@ -66,6 +68,7 @@ The ping route proves the web service is up. It does not start capture. For that
 | Chromium | `http://localhost:9956/hub/v4/g4/peek` |
 | SAP | `http://localhost:9957/hub/v4/g4/peek` |
 | Android | `http://localhost:9958/hub/v4/g4/peek` |
+| Swing | `http://localhost:9959/hub/v4/g4/peek` |
 
 The simplest client is the monitoring app that ships in the repository as `G4.Recorders.ClientApp`. Any SignalR client works too, and G4 Studio connects the same way.
 
@@ -85,4 +88,4 @@ The simplest client is the monitoring app that ships in the repository as `G4.Re
 
 ---
 
-Back to the [overview](README.md), or open [Troubleshooting](troubleshooting.md).
+**Next:** [Module 8: The Swing recorder](08-swing-recorder.md)
