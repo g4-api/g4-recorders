@@ -35,9 +35,8 @@ namespace G4.Recorders.Common.Domain.Extensions
                 "                                                                                "
              };
 
-            Console.Clear();
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            Console.WriteLine(string.Join("\n", logo));
+            // Print through the shared writer so every recorder also starts without a console window.
+            WriteLogo(logo);
         }
 
         /// <summary>
@@ -63,10 +62,8 @@ namespace G4.Recorders.Common.Domain.Extensions
                 "                                             "
              };
 
-            // Replace any previous console output with the banner, using UTF-8 so the art renders unchanged.
-            Console.Clear();
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            Console.WriteLine(string.Join("\n", logo));
+            // Print through the shared writer so every recorder also starts without a console window.
+            WriteLogo(logo);
         }
 
         /// <summary>
@@ -91,10 +88,8 @@ namespace G4.Recorders.Common.Domain.Extensions
                 "                                              "
              };
 
-            // Replace any previous console output with the banner, using UTF-8 so the art renders unchanged.
-            Console.Clear();
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            Console.WriteLine(string.Join("\n", logo));
+            // Print through the shared writer so every recorder also starts without a console window.
+            WriteLogo(logo);
         }
 
         /// <summary>
@@ -120,10 +115,8 @@ namespace G4.Recorders.Common.Domain.Extensions
                 "                                   "
             ];
 
-            // Replace any previous console output with the banner, using UTF-8 so the art renders unchanged.
-            Console.Clear();
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            Console.WriteLine(string.Join("\n", logo));
+            // Print through the shared writer so every recorder also starts without a console window.
+            WriteLogo(logo);
         }
 
         /// <summary>
@@ -148,9 +141,8 @@ namespace G4.Recorders.Common.Domain.Extensions
                 "                                              "
              };
 
-            Console.Clear();
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            Console.WriteLine(string.Join("\n", logo));
+            // Print through the shared writer so every recorder also starts without a console window.
+            WriteLogo(logo);
         }
 
         /// <summary>
@@ -198,6 +190,20 @@ namespace G4.Recorders.Common.Domain.Extensions
                 Status = "OK",
                 UtcTimestamp = DateTime.UtcNow
             };
+        }
+
+        // Prints a banner, and clears the screen first only when there is a screen to clear.
+        private static void WriteLogo(string[] logo)
+        {
+            // Skip the clearing for a file or a pipe, because Windows then fails it and the recorder would not start.
+            if (!Console.IsOutputRedirected)
+            {
+                Console.Clear();
+            }
+
+            // Use UTF-8 so the banner and the log lines after it render unchanged.
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            Console.WriteLine(string.Join("\n", logo));
         }
     }
 }

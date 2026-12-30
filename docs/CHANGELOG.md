@@ -2,6 +2,15 @@
 
 All notable user-visible changes to the G4 recorders are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Fixed
+
+- The recorders start on Windows when their output goes to a file or a pipe instead of a console window. They stopped
+  with `The handle is invalid` before.
+- Error answers of the UIA, Chromium, SAP and Android recorders are valid JSON. They ended with an extra nameless
+  object before, so a client could not read the reason.
+
 ## 2026.12.30.2
 
 ### Added
