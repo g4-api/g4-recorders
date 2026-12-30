@@ -18,7 +18,7 @@
 	<ItemGroup>
 		<!-- The agent that records inside the Java application, and its connection. The package copies its files into
 		     the agent folder next to the program. -->
-		<PackageReference Include="G4.Swing.Agents" Version="0.0.0.3" />
+		<PackageReference Include="G4.Swing.Agents" Version="2026.12.30.3" />
 	</ItemGroup>
 
 	<ItemGroup>
