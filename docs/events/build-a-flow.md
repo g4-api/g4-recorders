@@ -15,7 +15,7 @@ A recording client collects the events a recorder broadcasts and turns them into
 
 ## Capture modes
 
-A UIA recorder can run in three modes. Chromium and Android always record in `standard` mode (`RecordingsRepository.cs`, `ResolveRecorder`).
+A UIA recorder can run in three modes. Chromium, Android and Swing always record in `standard` mode (`RecordingsRepository.cs`, `ResolveRecorder`).
 
 | Mode | Meaning | Rules use |
 | --- | --- | --- |
@@ -136,6 +136,26 @@ carries no element name.
 A SAP recorder records in `standard` mode only. The `user32` stream is not read by the Hub.
 
 Some SAP controls and windows raise no event, so their actions are missing from the flow. See [the limits of SAP recording](sap-message.md#limits).
+
+## Swing events to plugins
+
+Swing events arrive with plugin names in `event`, and their chains run root first with the control as the trigger. One
+event becomes one rule on the control's locator (`NewSwingRule`).
+
+| Event | Plugin argument |
+| --- | --- |
+| `InvokeClick`, `InvokeDoubleClick`, `InvokeContextClick` | none |
+| `SendKeys` | the text, with a switch that clears the field first, or the modifiers of a key combination |
+| `SendKeyboardKey` | `{{$ --Key:<key>}}` |
+| `SelectSwingMenu` | `{{$ --Path:<JSON array>}}`, and `--ContextMenu` for a context menu |
+| `SetSwingCell` | the column, the row or the texts that find it, and the value |
+| `SetSwingProperty` | `{{$ --Name:<name> --Value:<JSON value>}}` |
+| `SelectSwingFiles` | the chosen paths |
+| `InvokeSwingMethod` | `{{$ --Method:<method> --Arguments:<JSON array>}}`; a method without arguments has no `--Arguments` |
+
+A field the user emptied becomes a `ClearElementContent` rule. A password arrives as `***` and is written as it is. The
+Swing actions are plugins of the G4 plugins package and run on the Swing driver only. The full list of events is in
+[Swing events](swing-events.md).
 
 ## Think time
 

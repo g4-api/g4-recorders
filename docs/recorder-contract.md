@@ -3,8 +3,8 @@
 Every recorder serves one contract: the same tools, the same routes and the same results. A client that works with
 one of them works with the others, and works through the G4 Hub by changing an address only.
 
-The UIA and SAP recorders serve the whole contract. The Chromium and Android recorders list every operation, but have
-not solved the screen and input operations on a browser page or a device screen yet; see
+The UIA and SAP recorders serve the whole contract. The Chromium, Android and Swing recorders list every operation, but
+have not solved the screen and input operations on their surface yet; see
 [Operations a recorder has not solved](#operations-a-recorder-has-not-solved).
 
 ## What the contract covers
@@ -30,8 +30,7 @@ operations accept that value.
 
 ## REST routes
 
-Replace `{kind}` with `uia`, `chromium`, `sap` or `android`. The recorders listen on ports 9955, 9956, 9957 and 9958,
-in that order.
+Replace `{kind}` with `uia`, `chromium`, `sap`, `android` or `swing`. The recorders listen on ports 9955 to 9959, in that order.
 
 | Verb | Route | Purpose | Responses |
 | --- | --- | --- | --- |
@@ -93,9 +92,10 @@ calling each one. `input` is `false` while the input tools are among them.
 | SAP | `desktop` | none |
 | Chromium | `browser-viewport` | Screenshot, point conversion, pointer move, grounding, window focus and the five input tools |
 | Android | `device-screen` | Screenshot, point conversion, pointer move, grounding, window focus and the five input tools |
+| Swing | `desktop` | Screenshot, point conversion, pointer move, grounding, window focus and the five input tools |
 
-Recording start, status and stop work on every recorder. The Chromium and Android recorders keep their own element
-and observe routes; see [Peek and observe](events/peek-and-observe.md).
+Recording start, status and stop work on every recorder. The Chromium, Android and Swing recorders keep their own
+element routes; see [Peek and observe](events/peek-and-observe.md).
 
 ## Input on a recorder
 

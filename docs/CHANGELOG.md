@@ -2,6 +2,15 @@
 
 All notable user-visible changes to the G4 recorders are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- The Swing recorder (`G4.Recorders.Swing`, port 9959) records Java Swing applications on Windows, Linux and macOS. It
+  attaches to a running application or starts one, records all windows of that process, and names every step after the
+  G4 plugin that repeats it. See [Module 8](install-and-operate/08-swing-recorder.md) and
+  [Swing events](events/swing-events.md).
+
 ## 2026.12.29.1
 
 ### Changed

@@ -33,6 +33,7 @@
   * [Starting and Stopping a Recording](#starting-and-stopping-a-recording)
   * [SignalR Hub Usage (Android Recorder)](#signalr-hub-usage-android-recorder)
   * [Android Requirements and Limits](#android-requirements-and-limits)
+* [Swing Recorder — Java Swing Recorder](#swing-recorder--java-swing-recorder)
 * [SignalR Client Examples](#signalr-client-examples)
   * [Python Example](#python-example)
   * [JavaScript Example](#javascript-example)
@@ -62,13 +63,14 @@ G4 Recorders is a **growing suite of recording tools that share one event contra
 * **Chromium Recorder** (`G4.Recorders.Chromium`) — a **browser** recording tool. A bundled Chromium **recorder extension** captures in-page interactions (with a DOM locator chain) and streams them to a hub, which relays them to consumers.
 * **SAP Recorder** (`G4.Recorders.Sap`) — a **SAP GUI for Windows** recording tool. It peeks at SAP GUI controls through SAP GUI Scripting and records two streams at once: user input (`user32`) and SAP's own actions (`nativeSap`).
 * **Android Recorder** (`G4.Recorders.Android`) — an **Android device** recording tool. A bundled **recorder app** (`G4.Recorders.Android.App`) captures taps, typed text, scrolls and the Back key in any app through an accessibility service, with UiAutomator2 XPath locators, and streams them to the hub.
+* **Swing Recorder** (`G4.Recorders.Swing`) — a **Java Swing** recording tool for Windows, Linux and macOS. An agent inside the application names every step after the G4 plugin that repeats it.
 
 > **SAP recording has limits.** The SAP Recorder reports what SAP GUI Scripting reports. Some controls and windows
 > report nothing, so actions on them are missing from a recording without an error, and drag and drop is disabled in
 > SAP GUI while a recording is open. Read [SAP Requirements and Limits](#sap-requirements-and-limits) before relying on
 > a SAP recording.
 
-Every recorder in the suite **broadcasts the same `ReceiveRecordingEvent` message over SignalR**, so a consumer can watch interactions across desktop, browser and Android through a single, uniform contract.
+Every recorder in the suite **broadcasts the same `ReceiveRecordingEvent` message over SignalR**, so a consumer can watch interactions across desktop, browser, Android and Java through a single, uniform contract.
 
 Use cases:
 
@@ -87,6 +89,7 @@ Use cases:
 | **Chromium Recorder** | Chromium browser (via extension) | `9956`   | When a recorder browser is running   | `peek` + `ping` |
 | **SAP Recorder**     | SAP GUI (input and SAP actions)  | `9957`   | While a hub client is connected      | UIA surface + `status` + `logon` |
 | **Android Recorder** | Android device (via recorder app) | `9958`   | When a recording is started on a device | `device` + `observe` + `element` + `ping` |
+| **Swing Recorder** | Java Swing application (via agent) | `9959`   | When an application is chosen | `applications` + `application` + `element` + `ping` |
 
 All hubs share the path `/hub/v4/g4/peek` and emit the same `ReceiveRecordingEvent` payload (see [Recording Event Contract](#recording-event-contract-shared)).
 
@@ -106,6 +109,7 @@ All hubs share the path `/hub/v4/g4/peek` and emit the same `ReceiveRecordingEve
    * `G4.Recorders.Chromium.exe` — browser recorder hub (listens on `9956`).
    * `G4.Recorders.Sap.exe` — SAP GUI recorder + peek API (listens on `9957`); no administrator rights needed.
    * `G4.Recorders.Android.exe` — Android recorder hub (listens on `9958`); needs adb and a connected device.
+   * `G4.Recorders.Swing.exe` — Java Swing recorder (listens on `9959`); no administrator rights needed.
 
 ### Verify the Services
 
@@ -123,11 +127,16 @@ curl http://localhost:9956/api/v4/g4/recorders/chromium/ping
 # Android Recorder
 curl http://localhost:9958/api/v4/g4/recorders/android/ping
 # Output: Pong
+
+# Swing Recorder
+curl http://localhost:9959/api/v4/g4/recorders/swing/ping
+# Output: Pong
 ```
 
 * UIA Recorder Swagger: `http://localhost:9955/swagger`
 * Chromium Recorder Swagger: `http://localhost:9956/swagger`
 * Android Recorder Swagger: `http://localhost:9958/swagger`
+* Swing Recorder Swagger: `http://localhost:9959/swagger`
 
 > **CORS tip:** If you call from a webview or browser, ensure your origin is allowed via the `ORIGINS` env var or `AllowedOrigins` config. VS Code webviews (`vscode-webview://`) and the Chromium recorder extension (`chrome-extension://`) are already handled.
 
@@ -671,9 +680,29 @@ curl -X DELETE http://localhost:9958/api/v4/g4/recorders/android/recorder/device
 
 ---
 
+## Swing Recorder — Java Swing Recorder
+
+Swing Recorder listens on **`http://localhost:9959`** and runs on Windows, Linux and macOS. It records one Java
+application at a time, with all windows of its process. The agent of the
+[Swing Driver Server](https://github.com/g4-api/swing-driver-server) runs inside the application, so no screen hooks
+and no administrator rights are needed.
+
+1. A client starts a recording (`StartRecorder`, or `POST .../recorder/application`) with the `swing:options` a G4
+   `SwingDriver` flow replays with: `attach` for a running application, or `app` to start one.
+2. `GET .../recorder/applications` lists the running Java applications, so a person can choose.
+3. The agent reports every step, and the hub broadcasts it as `ReceiveRecordingEvent`.
+4. `StopRecorder(processId)`, or `DELETE .../recorder/application/{processId}`, sends the last step and leaves the
+   application. An application that the recorder started ends.
+
+A second client is refused while a recording runs. When a client goes away without a stop, the next one takes over.
+[Module 8](docs/install-and-operate/08-swing-recorder.md) is a guided tour, and
+[Swing events](docs/events/swing-events.md) lists the events, the locators and the limits.
+
+---
+
 ## SignalR Client Examples
 
-The **listening** pattern is identical for all hubs. Only the URL changes (`9955` for UIA Recorder, `9956` for Chromium Recorder, `9957` for SAP Recorder, `9958` for Android Recorder). The Chromium-only `StartRecorder`/`StopRecorder` calls are shown alongside.
+The **listening** pattern is identical for all hubs. Only the URL changes (`9955` for UIA Recorder, `9956` for Chromium Recorder, `9957` for SAP Recorder, `9958` for Android Recorder, `9959` for Swing Recorder). The Chromium-only `StartRecorder`/`StopRecorder` calls are shown alongside.
 
 UIA and Chromium messages hold one event in `value`. A SAP message holds up to two events, `value.user32` and `value.nativeSap`, so each sample unwraps both shapes. The full field lists are in [docs/events](docs/events/contract.md).
 
