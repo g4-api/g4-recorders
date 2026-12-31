@@ -1,6 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
@@ -22,30 +22,8 @@ namespace G4.Recorders.Swing.Domain.UnitTests;
 [TestClass]
 public class SwingRecorderRepositoryTests
 {
-    [TestMethod(DisplayName = "Verify that one application is recorded at a time, and that a stop ends the right one.")]
-    public async Task StartStopTest()
-    {
-        // Arrange: a client records an application.
-        var host = new FakeHost();
-        await using var repository = NewRepository(host, new FakeBroadcaster());
-        var processId = await StartAsync(repository, connectionId: "a");
-
-        // Assert: nobody else can record now.
-        await Assert.ThrowsExactlyAsync<InvalidOperationException>(
-            () => StartAsync(repository, connectionId: "b")
-        );
-        Assert.HasCount(1, host.Applications);
-
-        // Assert: only the right number ends the recording.
-        Assert.IsFalse(await repository.StopAsync(processId + 1));
-        Assert.IsTrue(host.Applications[0].Agent.IsConnected);
-        Assert.IsTrue(await repository.StopAsync(processId));
-        Assert.IsFalse(host.Applications[0].Agent.IsConnected);
-        Assert.IsFalse(await repository.StopAsync(processId));
-    }
-
     [TestMethod(DisplayName = "Verify that a recording of a lost client goes on until the next client starts.")]
-    public async Task AbandonTest()
+    public async Task AbandonTestAsync()
     {
         // Arrange: the client goes away without a stop.
         var host = new FakeHost();
@@ -64,7 +42,7 @@ public class SwingRecorderRepositoryTests
     }
 
     [TestMethod(DisplayName = "Verify that an application that ended by itself does not block the next recording.")]
-    public async Task EndedApplicationTest()
+    public async Task EndedApplicationTestAsync()
     {
         // Arrange: the user closes the recorded application.
         var host = new FakeHost();
@@ -85,7 +63,7 @@ public class SwingRecorderRepositoryTests
     }
 
     [TestMethod(DisplayName = "Verify that a flush and a stop deliver the step that still waits in the application.")]
-    public async Task FlushTest()
+    public async Task FlushTestAsync()
     {
         // Arrange: the agent holds back one step until it is asked.
         var host = new FakeHost();
@@ -108,9 +86,11 @@ public class SwingRecorderRepositoryTests
         Assert.AreEqual("InvokeClick", names[1]);
     }
 
-    [TestMethod(DisplayName = "Verify that parameters without swing:options are refused, and that the recorder stays free.")]
-    public async Task InvalidParametersTest()
+    [TestMethod(DisplayName = "Verify that parameters without swing:options are refused, " +
+        "and that the recorder stays free.")]
+    public async Task InvalidParametersTestAsync()
     {
+        // Arrange: a recorder that nobody uses.
         var host = new FakeHost();
         await using var repository = NewRepository(host, new FakeBroadcaster());
 
@@ -128,14 +108,26 @@ public class SwingRecorderRepositoryTests
         await StartAsync(repository, connectionId: "a");
     }
 
-    // Creates a step on a control without any details.
-    private static SwingStepModel NewStep(string name)
+    [TestMethod(DisplayName = "Verify that one application is recorded at a time, and that a stop ends the right one.")]
+    public async Task StartStopTestAsync()
     {
-        return new SwingStepModel
-        {
-            Name = name,
-            Nodes = [new SwingNodeModel()]
-        };
+        // Arrange: a client records an application.
+        var host = new FakeHost();
+        await using var repository = NewRepository(host, new FakeBroadcaster());
+        var processId = await StartAsync(repository, connectionId: "a");
+
+        // Act: let a second client start, and expect that nobody else can record now.
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+            () => StartAsync(repository, connectionId: "b")
+        );
+        Assert.HasCount(1, host.Applications);
+
+        // Act: stop with a wrong and with the right number, and expect that only the right one ends the recording.
+        Assert.IsFalse(await repository.StopAsync(processId + 1));
+        Assert.IsTrue(host.Applications[0].Agent.IsConnected);
+        Assert.IsTrue(await repository.StopAsync(processId));
+        Assert.IsFalse(host.Applications[0].Agent.IsConnected);
+        Assert.IsFalse(await repository.StopAsync(processId));
     }
 
     // Creates the parameters a client also replays with.
@@ -159,16 +151,7 @@ public class SwingRecorderRepositoryTests
         return JsonSerializer.Deserialize<NewSessionModel>(json, JsonSerializerOptions.Web);
     }
 
-    // Starts a recording for one client.
-    private static Task<int> StartAsync(SwingRecorderRepository repository, string connectionId)
-    {
-        return repository.StartAsync(
-            NewParameters(),
-            connectionId,
-            CancellationToken.None
-        );
-    }
-
+    // Creates the repository on applications and clients that exist in memory only.
     private static SwingRecorderRepository NewRepository(FakeHost host, FakeBroadcaster broadcaster)
     {
         return new SwingRecorderRepository(
@@ -176,6 +159,26 @@ public class SwingRecorderRepositoryTests
             new SessionsRepository(host, new SwingDriverSettings()),
             broadcaster,
             NullLogger<SwingRecorderRepository>.Instance
+        );
+    }
+
+    // Creates a step on a control without any details.
+    private static SwingStepModel NewStep(string name)
+    {
+        return new SwingStepModel
+        {
+            Name = name,
+            Nodes = [new SwingNodeModel()]
+        };
+    }
+
+    // Starts a recording for one client.
+    private static Task<int> StartAsync(SwingRecorderRepository repository, string connectionId)
+    {
+        return repository.StartAsync(
+            NewParameters(),
+            connectionId,
+            CancellationToken.None
         );
     }
 

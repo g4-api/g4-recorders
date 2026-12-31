@@ -50,8 +50,9 @@ public class SwingRecorderLiveTests
     /// </summary>
     public TestContext TestContext { get; set; }
 
-    [TestMethod(DisplayName = "Verify that a client records a logon over the hub, and that the application ends with the stop.")]
-    public async Task RecordTest()
+    [TestMethod(DisplayName = "Verify that a client records a logon over the hub, " +
+        "and that the application ends with the stop.")]
+    public async Task RecordTestAsync()
     {
         // Arrange: start the recorder and connect like the G4 Hub.
         AssertEnvironment();
@@ -82,10 +83,41 @@ public class SwingRecorderLiveTests
             CancellationToken.None
         ))
         {
-            await InvokeAsync(user, SwingAgentMethods.Type, "user", text: "anna");
+            await InvokeAsync(
+                user,
+                new InvokeOptions
+                {
+                    Method = SwingAgentMethods.Type,
+                    Name = "user",
+                    Text = "anna"
+                }
+            );
+
+            // Ask for the focused control now, because the next step moves the focus away from the user field.
             await connection.InvokeAsync("SendPeekFocused", TestContext.CancellationToken);
-            await InvokeAsync(user, SwingAgentMethods.Type, "password", text: "secret");
-            await InvokeAsync(user, SwingAgentMethods.Click, "logon", text: null);
+
+            // Type a password, so the events can prove that it never leaves the application.
+            await InvokeAsync(
+                user,
+                new InvokeOptions
+                {
+                    Method = SwingAgentMethods.Type,
+                    Name = "password",
+                    Text = "secret"
+                }
+            );
+
+            // Click the button, because leaving the password field completes its step.
+            await InvokeAsync(
+                user,
+                new InvokeOptions
+                {
+                    Method = SwingAgentMethods.Click,
+                    Name = "logon"
+                }
+            );
+
+            // Ask for the step that still waits, so the events are complete before the checks.
             var isFlushed = await connection.InvokeAsync<bool>(
                 "FlushRecorder",
                 TestContext.CancellationToken
@@ -111,8 +143,9 @@ public class SwingRecorderLiveTests
         Assert.DoesNotContain(processId, applications.Select(i => i.ProcessId));
     }
 
-    [TestMethod(DisplayName = "Verify that a second client is refused with the reason, and that wrong options name the mistake.")]
-    public async Task RefuseTest()
+    [TestMethod(DisplayName = "Verify that a second client is refused with the reason, " +
+        "and that wrong options name the mistake.")]
+    public async Task RefuseTestAsync()
     {
         // Arrange: one client records.
         AssertEnvironment();
@@ -163,41 +196,44 @@ public class SwingRecorderLiveTests
         }
     }
 
-    // Does one action on a control, which it finds by the name that the developer gave it.
-    private static async Task InvokeAsync(
-        ISwingApplication user,
-        string method,
-        string name,
-        string text
-    )
-    {
-        var windows = await user.Agent.InvokeAsync<SwingNodeModel[]>(
-            SwingAgentMethods.GetTree,
-            parameters: null,
-            Timeout,
-            CancellationToken.None
-        );
-        var control = windows.SelectMany(GetNodes).First(i => i.Name == name);
-        var parameters = new Dictionary<string, object>
-        {
-            ["ref"] = control.Reference
-        };
-
-        // Only typing has a text.
-        if (text is not null)
-        {
-            parameters["text"] = text;
-        }
-
-        await user.Agent.InvokeAsync<object>(method, parameters, Timeout, CancellationToken.None);
-    }
-
     // Returns a control and everything inside it.
     private static IEnumerable<SwingNodeModel> GetNodes(SwingNodeModel node)
     {
         return (node.Children ?? []).SelectMany(GetNodes).Prepend(node);
     }
 
+    // Does one action on a control, which it finds by the name that the developer gave it.
+    private static async Task InvokeAsync(ISwingApplication user, InvokeOptions options)
+    {
+        // Read the controls that are on the screen now, because an action can replace them with others.
+        var windows = await user.Agent.InvokeAsync<SwingNodeModel[]>(
+            SwingAgentMethods.GetTree,
+            parameters: null,
+            Timeout,
+            CancellationToken.None
+        );
+        var control = windows.SelectMany(GetNodes).First(i => i.Name == options.Name);
+        var parameters = new Dictionary<string, object>
+        {
+            ["ref"] = control.Reference
+        };
+
+        // Only typing has a text.
+        if (options.Text is not null)
+        {
+            parameters["text"] = options.Text;
+        }
+
+        // The answer arrives after the action, so the steps are recorded in this order.
+        await user.Agent.InvokeAsync<object>(
+            options.Method,
+            parameters,
+            Timeout,
+            CancellationToken.None
+        );
+    }
+
+    // Creates a client of the hub on the free port that the recorder chose.
     private static HubConnection NewConnection(WebApplication application)
     {
         return new HubConnectionBuilder()
@@ -266,5 +302,18 @@ public class SwingRecorderLiveTests
         {
             await Task.Delay(millisecondsDelay: 25);
         }
+    }
+
+    // Names one action on one control.
+    private sealed class InvokeOptions
+    {
+        // The method of the agent that does the action.
+        internal string Method { get; init; }
+
+        // The name that the developer gave the control.
+        internal string Name { get; init; }
+
+        // The text to type, or null for an action without one.
+        internal string Text { get; init; }
     }
 }

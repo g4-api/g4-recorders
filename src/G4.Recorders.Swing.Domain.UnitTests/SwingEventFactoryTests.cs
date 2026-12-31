@@ -12,6 +12,46 @@ namespace G4.Recorders.Swing.Domain.UnitTests;
 [TestClass]
 public class SwingEventFactoryTests
 {
+    [TestMethod(DisplayName = "Verify that a click without a value has an empty object, " +
+        "and that its text names a button.")]
+    public void NewClickTest()
+    {
+        // Arrange: a click on a button.
+        var button = new SwingNodeModel
+        {
+            Name = "save",
+            Text = "Save order",
+            Type = "JButton"
+        };
+        var step = NewStep(button);
+        step.Locators =
+        [
+            "//JButton[@name='save']"
+        ];
+        step.Name = "InvokeClick";
+        step.Type = "Mouse";
+        step.Value = null;
+
+        // Act: convert it.
+        var recordingEvent = SwingEventFactory.NewEvent(step, processId: 42);
+
+        // Assert: clients always find an object, and the button is named by its visible text.
+        Assert.AreEqual("{}", JsonSerializer.Serialize(recordingEvent.Value));
+        Assert.AreEqual("Save order", recordingEvent.Chain.Path[1].Name);
+    }
+
+    [TestMethod(DisplayName = "Verify that no control gives the empty chain.")]
+    public void NewEmptyChainTest()
+    {
+        // Act: convert a place beside all windows.
+        var chain = SwingEventFactory.NewChain(step: null, processId: 42);
+
+        // Assert: the same empty chain as on the other recorders.
+        Assert.IsEmpty(chain.Path);
+        Assert.AreEqual(string.Empty, chain.Locator);
+        Assert.IsNull(chain.TopWindow);
+    }
+
     [TestMethod(DisplayName = "Verify that a step becomes an event of the shared contract, with the window first.")]
     public void NewEventTest()
     {
@@ -53,38 +93,6 @@ public class SwingEventFactoryTests
         Assert.AreEqual("user", chain.Path[1].AutomationId);
         Assert.AreEqual(42, chain.Path[1].ProcessId);
         Assert.DoesNotContain("secret", JsonSerializer.Serialize(recordingEvent));
-    }
-
-    [TestMethod(DisplayName = "Verify that a click without a value has an empty object, and that its text names a button.")]
-    public void NewClickTest()
-    {
-        // Arrange: a click on a button.
-        var button = new SwingNodeModel
-        {
-            Name = "save",
-            Text = "Save order",
-            Type = "JButton"
-        };
-        var step = NewStep(button);
-        step.Value = null;
-
-        // Act: convert it.
-        var recordingEvent = SwingEventFactory.NewEvent(step, processId: 42);
-
-        // Assert: clients always find an object.
-        Assert.AreEqual("{}", JsonSerializer.Serialize(recordingEvent.Value));
-        Assert.AreEqual("Save order", recordingEvent.Chain.Path[1].Name);
-    }
-
-    [TestMethod(DisplayName = "Verify that no control gives the empty chain.")]
-    public void NewEmptyChainTest()
-    {
-        var chain = SwingEventFactory.NewChain(step: null, processId: 42);
-
-        // Assert: the same empty chain as on the other recorders.
-        Assert.IsEmpty(chain.Path);
-        Assert.AreEqual(string.Empty, chain.Locator);
-        Assert.IsNull(chain.TopWindow);
     }
 
     // Creates a step on a control inside a window.

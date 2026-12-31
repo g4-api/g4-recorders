@@ -1,15 +1,13 @@
+using CommandBridge;
+
+using G4.Converters;
+using G4.Recorders.Common.Domain;
+using G4.Recorders.Common.Domain.Extensions;
+using G4.Recorders.Common.Domain.Formatters;
+using G4.Recorders.Common.Domain.Models;
 using G4.Recorders.Swing.Domain;
 using G4.Recorders.Swing.Domain.Hubs;
 using G4.Recorders.Swing.Domain.Middlewares;
-using G4.Recorders.Common.Domain;
-using G4.Recorders.Common.Domain.Models;
-
-using CommandBridge;
-
-using G4.Recorders.Common.Domain.Extensions;
-using G4.Recorders.Common.Domain.Formatters;
-
-using G4.Converters;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -143,16 +141,18 @@ var origins = string.IsNullOrEmpty(originsEnvironmentParameter)
     ? builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() ?? []
     : originsEnvironmentParameter.Split(";", StringSplitOptions.TrimEntries);
 
-// Add and configure CORS (Cross-Origin Resource Sharing) to allow requests from any origin.
+// Add and configure CORS (Cross-Origin Resource Sharing) for the configured origins and the VS Code webviews.
 builder.Services.AddCors(options =>
-    options.AddPolicy("CorsPolicy", policy => policy
-        .SetIsOriginAllowed(origin =>
-            origins.Contains(origin)
-            || (origin != null && origin.StartsWith("vscode-webview://"))
-        )
-        .AllowAnyMethod()
-        .AllowAnyHeader()
-        .AllowCredentials()
+    options.AddPolicy(
+        name: "CorsPolicy",
+        configurePolicy: policy => policy
+            .SetIsOriginAllowed(origin =>
+                origins.Contains(origin)
+                || origin?.StartsWith("vscode-webview://") == true
+            )
+            .AllowAnyMethod()
+            .AllowAnyHeader()
+            .AllowCredentials()
     )
 );
 
@@ -278,7 +278,7 @@ app.UseCors("CorsPolicy");
 app.UseSwagger();
 app.UseSwaggerUI(i =>
 {
-    i.SwaggerEndpoint($"/swagger/v4/swagger.json", $"G4");
+    i.SwaggerEndpoint(url: "/swagger/v4/swagger.json", name: "G4");
     i.DisplayRequestDuration();
     i.EnableFilter();
     i.EnableTryItOutByDefault();
@@ -288,7 +288,7 @@ app.MapDefaultControllerRoute();
 app.MapControllers();
 
 // Add the SignalR hub to the application for real-time communication with clients and other services
-app.MapHub<SwingRecorderHub>($"/hub/v4/g4/peek").RequireCors("CorsPolicy");
+app.MapHub<SwingRecorderHub>("/hub/v4/g4/peek").RequireCors("CorsPolicy");
 #endregion
 
 // Start the application and wait for it to finish.

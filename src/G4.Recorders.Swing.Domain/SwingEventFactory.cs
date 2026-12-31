@@ -79,6 +79,29 @@ public static class SwingEventFactory
         };
     }
 
+    // Finds the words a person uses for the control. What the user typed into a field is never its name.
+    private static string GetDisplayName(SwingNodeModel node)
+    {
+        // Prefer what the user sees on the screen. The name comes last, because only the developer knows it.
+        string[] names =
+        [
+            GetVisibleText(node),
+            node.Label,
+            node.Tooltip,
+            node.Name
+        ];
+
+        return names.FirstOrDefault(i => !string.IsNullOrWhiteSpace(i)) ?? string.Empty;
+    }
+
+    // Returns the text that belongs to the control itself. The content of a field belongs to the user and stays out.
+    private static string GetVisibleText(SwingNodeModel node)
+    {
+        return node.Editable == true
+            ? null
+            : node.Text;
+    }
+
     // Returns the center of a rectangle in whole pixels.
     private static RecorderPointModel NewCenterPoint(RecorderNodeModel<object>.BoundsRectangle bounds)
     {
@@ -113,29 +136,9 @@ public static class SwingEventFactory
         };
     }
 
-    // Finds the words a person uses for the control. What the user typed into a field is never its name.
-    private static string GetDisplayName(SwingNodeModel node)
-    {
-        var text = node.Editable == true
-            ? null
-            : node.Text;
-        string[] names =
-        [
-            text,
-            node.Label,
-            node.Tooltip,
-            node.Name
-        ];
-
-        return names.FirstOrDefault(i => !string.IsNullOrWhiteSpace(i)) ?? string.Empty;
-    }
-
     // Collects what else is known, without the empty members and without the text of a field.
     private static Dictionary<string, object> NewProperties(SwingNodeModel node)
     {
-        var text = node.Editable == true
-            ? null
-            : node.Text;
         var properties = new Dictionary<string, object>
         {
             ["column"] = node.Column,
@@ -146,7 +149,7 @@ public static class SwingEventFactory
             ["label"] = node.Label,
             ["name"] = node.Name,
             ["selected"] = node.Selected,
-            ["text"] = text,
+            ["text"] = GetVisibleText(node),
             ["tooltip"] = node.Tooltip
         };
 
