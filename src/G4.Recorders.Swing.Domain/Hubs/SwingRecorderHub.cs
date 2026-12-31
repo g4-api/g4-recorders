@@ -42,14 +42,6 @@ public sealed class SwingRecorderHub(ISwingRecorderRepository repository) : Hub
         return _repository.FlushAsync(FlushTimeout, Context.ConnectionAborted);
     }
 
-    /// <inheritdoc />
-    public override async Task OnDisconnectedAsync(Exception exception)
-    {
-        // Let the next client record, also when this one never stopped its recording.
-        _repository.RemoveOwner(Context.ConnectionId);
-        await base.OnDisconnectedAsync(exception).ConfigureAwait(false);
-    }
-
     /// <summary>
     /// Answers the caller, so it can test its own connection.
     /// </summary>
@@ -141,12 +133,21 @@ public sealed class SwingRecorderHub(ISwingRecorderRepository repository) : Hub
         return _repository.StopAsync(processId);
     }
 
+    /// <inheritdoc />
+    public override async Task OnDisconnectedAsync(Exception exception)
+    {
+        // Let the next client record, also when this one never stopped its recording.
+        _repository.RemoveOwner(Context.ConnectionId);
+        await base.OnDisconnectedAsync(exception).ConfigureAwait(false);
+    }
+
     // Describes a control and sends the chain to the calling client only.
     private static async Task SendPeekAsync(
         SwingRecorderHub instance,
         RecorderPeekRequestModel request
     )
     {
+        // Ask the application and answer only the caller, because other clients did not ask for this control.
         try
         {
             var cancellationToken = instance.Context.ConnectionAborted;

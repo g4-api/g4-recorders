@@ -82,10 +82,33 @@ public class SwingRecorderLiveTests
             CancellationToken.None
         ))
         {
-            await InvokeAsync(user, SwingAgentMethods.Type, "user", text: "anna");
+            await InvokeAsync(
+                user,
+                new InvokeOptions
+                {
+                    Method = SwingAgentMethods.Type,
+                    Name = "user",
+                    Text = "anna"
+                }
+            );
             await connection.InvokeAsync("SendPeekFocused", TestContext.CancellationToken);
-            await InvokeAsync(user, SwingAgentMethods.Type, "password", text: "secret");
-            await InvokeAsync(user, SwingAgentMethods.Click, "logon", text: null);
+            await InvokeAsync(
+                user,
+                new InvokeOptions
+                {
+                    Method = SwingAgentMethods.Type,
+                    Name = "password",
+                    Text = "secret"
+                }
+            );
+            await InvokeAsync(
+                user,
+                new InvokeOptions
+                {
+                    Method = SwingAgentMethods.Click,
+                    Name = "logon"
+                }
+            );
             var isFlushed = await connection.InvokeAsync<bool>(
                 "FlushRecorder",
                 TestContext.CancellationToken
@@ -163,41 +186,44 @@ public class SwingRecorderLiveTests
         }
     }
 
-    // Does one action on a control, which it finds by the name that the developer gave it.
-    private static async Task InvokeAsync(
-        ISwingApplication user,
-        string method,
-        string name,
-        string text
-    )
-    {
-        var windows = await user.Agent.InvokeAsync<SwingNodeModel[]>(
-            SwingAgentMethods.GetTree,
-            parameters: null,
-            Timeout,
-            CancellationToken.None
-        );
-        var control = windows.SelectMany(GetNodes).First(i => i.Name == name);
-        var parameters = new Dictionary<string, object>
-        {
-            ["ref"] = control.Reference
-        };
-
-        // Only typing has a text.
-        if (text is not null)
-        {
-            parameters["text"] = text;
-        }
-
-        await user.Agent.InvokeAsync<object>(method, parameters, Timeout, CancellationToken.None);
-    }
-
     // Returns a control and everything inside it.
     private static IEnumerable<SwingNodeModel> GetNodes(SwingNodeModel node)
     {
         return (node.Children ?? []).SelectMany(GetNodes).Prepend(node);
     }
 
+    // Does one action on a control, which it finds by the name that the developer gave it.
+    private static async Task InvokeAsync(ISwingApplication user, InvokeOptions options)
+    {
+        // Read the controls again for every action, because their references change with the window.
+        var windows = await user.Agent.InvokeAsync<SwingNodeModel[]>(
+            SwingAgentMethods.GetTree,
+            parameters: null,
+            Timeout,
+            CancellationToken.None
+        );
+        var control = windows.SelectMany(GetNodes).First(i => i.Name == options.Name);
+        var parameters = new Dictionary<string, object>
+        {
+            ["ref"] = control.Reference
+        };
+
+        // Only typing has a text.
+        if (options.Text is not null)
+        {
+            parameters["text"] = options.Text;
+        }
+
+        // The answer arrives after the action, so the steps are recorded in this order.
+        await user.Agent.InvokeAsync<object>(
+            options.Method,
+            parameters,
+            Timeout,
+            CancellationToken.None
+        );
+    }
+
+    // Creates a client of the hub on the free port that the recorder chose.
     private static HubConnection NewConnection(WebApplication application)
     {
         return new HubConnectionBuilder()
@@ -266,5 +292,18 @@ public class SwingRecorderLiveTests
         {
             await Task.Delay(millisecondsDelay: 25);
         }
+    }
+
+    // Names one action on one control.
+    private sealed class InvokeOptions
+    {
+        // The method of the agent that does the action.
+        internal string Method { get; init; }
+
+        // The name that the developer gave the control.
+        internal string Name { get; init; }
+
+        // The text to type, or null for an action without one.
+        internal string Text { get; init; }
     }
 }
