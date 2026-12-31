@@ -78,13 +78,22 @@ public sealed class SwingRecorderRepository(
     public async Task<bool> FlushAsync(TimeSpan timeout, CancellationToken cancellationToken)
     {
         // An application that ended has sent everything it had, so only the queue is left.
-        var isDelivered = _recording is not { IsActive: true } recording || await SetRecordingAsync(
-            instance: this,
-            recording.Agent,
-            isEnabled: true,
-            timeout,
-            cancellationToken
-        ).ConfigureAwait(false);
+        var isDelivered = true;
+
+        // Ask a running one for the step that still waits, such as the text of an open field.
+        if (_recording is { IsActive: true } recording)
+        {
+            var options = new SetRecordingOptions
+            {
+                Agent = recording.Agent,
+                CancellationToken = cancellationToken,
+                IsEnabled = true,
+                Timeout = timeout
+            };
+            isDelivered = await SetRecordingAsync(instance: this, options).ConfigureAwait(false);
+        }
+
+        // The queue also holds the step from above, so wait for it last.
         var isSent = await _broadcaster.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
 
         return isDelivered && isSent;
@@ -251,13 +260,14 @@ public sealed class SwingRecorderRepository(
         // Get the last step, such as the text of a field that the user has not left.
         if (recording.IsActive)
         {
-            await SetRecordingAsync(
-                instance,
-                recording.Agent,
-                isEnabled: false,
-                CommandTimeout,
-                CancellationToken.None
-            ).ConfigureAwait(false);
+            var options = new SetRecordingOptions
+            {
+                Agent = recording.Agent,
+                CancellationToken = CancellationToken.None,
+                IsEnabled = false,
+                Timeout = CommandTimeout
+            };
+            await SetRecordingAsync(instance, options).ConfigureAwait(false);
         }
 
         // Send it before the caller hears that the recording ended.
@@ -265,6 +275,8 @@ public sealed class SwingRecorderRepository(
             CommandTimeout,
             CancellationToken.None
         ).ConfigureAwait(false);
+
+        // Forget the recording before its application ends, so a late step cannot reach the next client.
         recording.Agent.StepRecorded -= instance.OnStepRecorded;
         instance._recording = null;
 
@@ -291,19 +303,17 @@ public sealed class SwingRecorderRepository(
     // Starts or ends the recording inside the application. Both deliver the step that still waits.
     private static async Task<bool> SetRecordingAsync(
         SwingRecorderRepository instance,
-        ISwingAgent agent,
-        bool isEnabled,
-        TimeSpan timeout,
-        CancellationToken cancellationToken
+        SetRecordingOptions options
     )
     {
+        // The agent answers only after it sent the waiting step, so a good answer means nothing is missing.
         try
         {
-            await agent.InvokeAsync<object>(
+            await options.Agent.InvokeAsync<object>(
                 SwingAgentMethods.Record,
-                new { enabled = isEnabled },
-                timeout,
-                cancellationToken
+                new { enabled = options.IsEnabled },
+                options.Timeout,
+                options.CancellationToken
             ).ConfigureAwait(false);
 
             return true;
@@ -346,6 +356,22 @@ public sealed class SwingRecorderRepository(
 
         // The session that holds the application.
         internal SwingSession Session { get; } = session;
+    }
+
+    // Holds what the call that starts or ends the recording inside the application needs.
+    private sealed class SetRecordingOptions
+    {
+        // The agent inside the application.
+        internal ISwingAgent Agent { get; init; }
+
+        // Stops the wait.
+        internal CancellationToken CancellationToken { get; init; }
+
+        // Tells whether the agent goes on recording after the call.
+        internal bool IsEnabled { get; init; }
+
+        // The longest wait for the answer.
+        internal TimeSpan Timeout { get; init; }
     }
     #endregion
 }
