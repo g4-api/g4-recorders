@@ -50,8 +50,9 @@ public class SwingRecorderLiveTests
     /// </summary>
     public TestContext TestContext { get; set; }
 
-    [TestMethod(DisplayName = "Verify that a client records a logon over the hub, and that the application ends with the stop.")]
-    public async Task RecordTest()
+    [TestMethod(DisplayName = "Verify that a client records a logon over the hub, " +
+        "and that the application ends with the stop.")]
+    public async Task RecordTestAsync()
     {
         // Arrange: start the recorder and connect like the G4 Hub.
         AssertEnvironment();
@@ -91,7 +92,11 @@ public class SwingRecorderLiveTests
                     Text = "anna"
                 }
             );
+
+            // Ask for the focused control now, because the next step moves the focus away from the user field.
             await connection.InvokeAsync("SendPeekFocused", TestContext.CancellationToken);
+
+            // Type a password, so the events can prove that it never leaves the application.
             await InvokeAsync(
                 user,
                 new InvokeOptions
@@ -101,6 +106,8 @@ public class SwingRecorderLiveTests
                     Text = "secret"
                 }
             );
+
+            // Click the button, because leaving the password field completes its step.
             await InvokeAsync(
                 user,
                 new InvokeOptions
@@ -109,6 +116,8 @@ public class SwingRecorderLiveTests
                     Name = "logon"
                 }
             );
+
+            // Ask for the step that still waits, so the events are complete before the checks.
             var isFlushed = await connection.InvokeAsync<bool>(
                 "FlushRecorder",
                 TestContext.CancellationToken
@@ -134,8 +143,9 @@ public class SwingRecorderLiveTests
         Assert.DoesNotContain(processId, applications.Select(i => i.ProcessId));
     }
 
-    [TestMethod(DisplayName = "Verify that a second client is refused with the reason, and that wrong options name the mistake.")]
-    public async Task RefuseTest()
+    [TestMethod(DisplayName = "Verify that a second client is refused with the reason, " +
+        "and that wrong options name the mistake.")]
+    public async Task RefuseTestAsync()
     {
         // Arrange: one client records.
         AssertEnvironment();
@@ -195,7 +205,7 @@ public class SwingRecorderLiveTests
     // Does one action on a control, which it finds by the name that the developer gave it.
     private static async Task InvokeAsync(ISwingApplication user, InvokeOptions options)
     {
-        // Read the controls again for every action, because their references change with the window.
+        // Read the controls that are on the screen now, because an action can replace them with others.
         var windows = await user.Agent.InvokeAsync<SwingNodeModel[]>(
             SwingAgentMethods.GetTree,
             parameters: null,

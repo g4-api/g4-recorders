@@ -82,6 +82,7 @@ public static class SwingEventFactory
     // Finds the words a person uses for the control. What the user typed into a field is never its name.
     private static string GetDisplayName(SwingNodeModel node)
     {
+        // Prefer what the user sees on the screen. The name comes last, because only the developer knows it.
         string[] names =
         [
             GetVisibleText(node),
