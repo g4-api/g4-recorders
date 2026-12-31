@@ -141,14 +141,14 @@ var origins = string.IsNullOrEmpty(originsEnvironmentParameter)
     ? builder.Configuration.GetSection("AllowedOrigins").Get<string[]>() ?? []
     : originsEnvironmentParameter.Split(";", StringSplitOptions.TrimEntries);
 
-// Add and configure CORS (Cross-Origin Resource Sharing) to allow requests from any origin.
+// Add and configure CORS (Cross-Origin Resource Sharing) for the configured origins and the VS Code webviews.
 builder.Services.AddCors(options =>
     options.AddPolicy(
-        "CorsPolicy",
-        policy => policy
+        name: "CorsPolicy",
+        configurePolicy: policy => policy
             .SetIsOriginAllowed(origin =>
                 origins.Contains(origin)
-                || (origin != null && origin.StartsWith("vscode-webview://"))
+                || origin?.StartsWith("vscode-webview://") == true
             )
             .AllowAnyMethod()
             .AllowAnyHeader()
@@ -278,7 +278,7 @@ app.UseCors("CorsPolicy");
 app.UseSwagger();
 app.UseSwaggerUI(i =>
 {
-    i.SwaggerEndpoint("/swagger/v4/swagger.json", "G4");
+    i.SwaggerEndpoint(url: "/swagger/v4/swagger.json", name: "G4");
     i.DisplayRequestDuration();
     i.EnableFilter();
     i.EnableTryItOutByDefault();

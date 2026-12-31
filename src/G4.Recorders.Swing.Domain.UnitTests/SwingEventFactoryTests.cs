@@ -12,7 +12,8 @@ namespace G4.Recorders.Swing.Domain.UnitTests;
 [TestClass]
 public class SwingEventFactoryTests
 {
-    [TestMethod(DisplayName = "Verify that a click without a value has an empty object, and that its text names a button.")]
+    [TestMethod(DisplayName = "Verify that a click without a value has an empty object, " +
+        "and that its text names a button.")]
     public void NewClickTest()
     {
         // Arrange: a click on a button.
@@ -23,12 +24,18 @@ public class SwingEventFactoryTests
             Type = "JButton"
         };
         var step = NewStep(button);
+        step.Locators =
+        [
+            "//JButton[@name='save']"
+        ];
+        step.Name = "InvokeClick";
+        step.Type = "Mouse";
         step.Value = null;
 
         // Act: convert it.
         var recordingEvent = SwingEventFactory.NewEvent(step, processId: 42);
 
-        // Assert: clients always find an object.
+        // Assert: clients always find an object, and the button is named by its visible text.
         Assert.AreEqual("{}", JsonSerializer.Serialize(recordingEvent.Value));
         Assert.AreEqual("Save order", recordingEvent.Chain.Path[1].Name);
     }

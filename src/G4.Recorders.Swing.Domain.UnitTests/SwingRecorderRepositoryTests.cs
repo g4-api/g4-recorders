@@ -23,7 +23,7 @@ namespace G4.Recorders.Swing.Domain.UnitTests;
 public class SwingRecorderRepositoryTests
 {
     [TestMethod(DisplayName = "Verify that a recording of a lost client goes on until the next client starts.")]
-    public async Task AbandonTest()
+    public async Task AbandonTestAsync()
     {
         // Arrange: the client goes away without a stop.
         var host = new FakeHost();
@@ -42,7 +42,7 @@ public class SwingRecorderRepositoryTests
     }
 
     [TestMethod(DisplayName = "Verify that an application that ended by itself does not block the next recording.")]
-    public async Task EndedApplicationTest()
+    public async Task EndedApplicationTestAsync()
     {
         // Arrange: the user closes the recorded application.
         var host = new FakeHost();
@@ -63,7 +63,7 @@ public class SwingRecorderRepositoryTests
     }
 
     [TestMethod(DisplayName = "Verify that a flush and a stop deliver the step that still waits in the application.")]
-    public async Task FlushTest()
+    public async Task FlushTestAsync()
     {
         // Arrange: the agent holds back one step until it is asked.
         var host = new FakeHost();
@@ -86,8 +86,9 @@ public class SwingRecorderRepositoryTests
         Assert.AreEqual("InvokeClick", names[1]);
     }
 
-    [TestMethod(DisplayName = "Verify that parameters without swing:options are refused, and that the recorder stays free.")]
-    public async Task InvalidParametersTest()
+    [TestMethod(DisplayName = "Verify that parameters without swing:options are refused, " +
+        "and that the recorder stays free.")]
+    public async Task InvalidParametersTestAsync()
     {
         // Arrange: a recorder that nobody uses.
         var host = new FakeHost();
@@ -108,20 +109,20 @@ public class SwingRecorderRepositoryTests
     }
 
     [TestMethod(DisplayName = "Verify that one application is recorded at a time, and that a stop ends the right one.")]
-    public async Task StartStopTest()
+    public async Task StartStopTestAsync()
     {
         // Arrange: a client records an application.
         var host = new FakeHost();
         await using var repository = NewRepository(host, new FakeBroadcaster());
         var processId = await StartAsync(repository, connectionId: "a");
 
-        // Assert: nobody else can record now.
+        // Act: let a second client start, and expect that nobody else can record now.
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(
             () => StartAsync(repository, connectionId: "b")
         );
         Assert.HasCount(1, host.Applications);
 
-        // Assert: only the right number ends the recording.
+        // Act: stop with a wrong and with the right number, and expect that only the right one ends the recording.
         Assert.IsFalse(await repository.StopAsync(processId + 1));
         Assert.IsTrue(host.Applications[0].Agent.IsConnected);
         Assert.IsTrue(await repository.StopAsync(processId));
